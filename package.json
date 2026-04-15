@@ -1,0 +1,27 @@
+{
+  "name": "webgl-inspector-next",
+  "version": "0.1.0",
+  "description": "A modernized WebGL 1 & 2 inspector / debugger for the browser. Fork of benvanik/WebGL-Inspector.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:embed": "vite build --config vite.embed.config.js",
+    "build:extension": "vite build --config vite.extension.config.js",
+    "build:all": "npm run build:embed && npm run build:extension",
+    "preview": "vite preview",
+    "lint": "eslint src scripts samples --ext .js",
+    "format": "prettier --write \"src/**/*.{js,css,html}\" \"samples/**/*.{js,css,html}\" \"scripts/**/*.js\"",
+    "gen:info": "node scripts/gen-info.js"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "prettier": "^3.2.0",
+    "vite": "^5.2.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
