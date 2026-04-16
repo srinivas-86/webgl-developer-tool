@@ -9,6 +9,8 @@ import { Settings } from '../shared/Settings.js';
 import { isWebGL2 } from '../shared/Utilities.js';
 import { Frame } from './Frame.js';
 import { Statistics } from './Statistics.js';
+import { ResourceCache } from './ResourceCache.js';
+import { StateSnapshot } from './StateSnapshot.js';
 
 // Dynamic properties that should be read from the raw context each time.
 const DYNAMIC_PROPS = new Set(['drawingBufferWidth', 'drawingBufferHeight']);
@@ -345,6 +347,9 @@ export class CaptureContext {
         this.currentFrame.mark(arguments);
       }
     };
+
+    // Resource cache — must be set AFTER all wrappers are installed
+    this.resources = new ResourceCache(this);
   }
 
   markFrame(frameNumber) {
@@ -354,6 +359,7 @@ export class CaptureContext {
     }
     if (frameNumber == null) return;
     this.currentFrame = new Frame(this.canvas, this.rawgl, frameNumber, this.resources);
+    this.currentFrame.initialState = new StateSnapshot(this.rawgl);
   }
 
   requestCapture(callback) {
