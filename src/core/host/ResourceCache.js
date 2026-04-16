@@ -10,6 +10,10 @@ import { TrackedProgram } from './resources/Program.js';
 import { TrackedFramebuffer } from './resources/Framebuffer.js';
 import { TrackedRenderbuffer } from './resources/Renderbuffer.js';
 import { TrackedVertexArrayObject } from './resources/VertexArrayObject.js';
+import { TrackedSampler } from './resources/Sampler.js';
+import { TrackedQuery } from './resources/Query.js';
+import { TrackedSync } from './resources/Sync.js';
+import { TrackedTransformFeedback } from './resources/TransformFeedback.js';
 
 const RESOURCE_TYPES = {
   Buffer: TrackedBuffer,
@@ -78,6 +82,41 @@ export class ResourceCache {
       // Native VAO (WebGL2)
       installCreateDelete(this, context, 'VertexArray', TrackedVertexArrayObject);
       TrackedVertexArrayObject.setCaptures(context);
+
+      // Sampler
+      installCreateDelete(this, context, 'Sampler', TrackedSampler);
+      TrackedSampler.setCaptures(context);
+
+      // Query
+      installCreateDelete(this, context, 'Query', TrackedQuery);
+      TrackedQuery.setCaptures(context);
+
+      // TransformFeedback
+      installCreateDelete(this, context, 'TransformFeedback', TrackedTransformFeedback);
+      TrackedTransformFeedback.setCaptures(context);
+
+      // Sync (special: fenceSync instead of createSync)
+      const origFenceSync = context.rawgl.fenceSync;
+      if (origFenceSync) {
+        const cache = this;
+        const gl = context.rawgl;
+        context.rawgl.fenceSync = function (condition, flags) {
+          const result = origFenceSync.apply(gl, arguments);
+          if (result) {
+            const tracked = new TrackedSync(gl, context.frameNumber, generateStack(context), result);
+            tracked.currentVersion.setParameters({ condition, flags });
+            cache.registerResource(tracked);
+          }
+          return result;
+        };
+        const origDeleteSync = gl.deleteSync;
+        gl.deleteSync = function (sync) {
+          if (sync?.trackedObject) {
+            sync.trackedObject.markDeleted(generateStack(context));
+          }
+          return origDeleteSync.apply(gl, arguments);
+        };
+      }
     } else {
       // OES_vertex_array_object (WebGL1)
       const ext = (context.rawgl || context).getExtension?.('OES_vertex_array_object');
@@ -142,6 +181,22 @@ export class ResourceCache {
 
   getVertexArrayObjects() {
     return this.resources.filter((r) => r.type === 'VertexArrayObject' && r.status === 0);
+  }
+
+  getSamplers() {
+    return this.resources.filter((r) => r.type === 'Sampler' && r.status === 0);
+  }
+
+  getQueries() {
+    return this.resources.filter((r) => r.type === 'Query' && r.status === 0);
+  }
+
+  getSyncs() {
+    return this.resources.filter((r) => r.type === 'Sync' && r.status === 0);
+  }
+
+  getTransformFeedbacks() {
+    return this.resources.filter((r) => r.type === 'TransformFeedback' && r.status === 0);
   }
 
   getResourceById(id) {
