@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>WebGL1 Basic — Inspector Validation</title>
+  <style>
+    body { margin: 0; background: #1a1a2e; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: monospace; color: #eee; }
+    canvas { border: 1px solid #333; }
+    #info { position: absolute; top: 10px; left: 10px; font-size: 12px; opacity: 0.7; }
+  </style>
+</head>
+<body>
+  <div id="info">WebGL1 Basic Sample — rotating textured cube<br>Press F12 to capture a frame</div>
+  <canvas id="c" width="640" height="480"></canvas>
+
+  <!-- Load the inspector BEFORE the app so getContext is hooked -->
+  <script type="module" src="/../../src/embed.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
