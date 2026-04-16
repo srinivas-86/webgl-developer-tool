@@ -1,17 +1,22 @@
 // HostUI — injects floating Capture / UI buttons onto the host page.
 // Handles F11/F12 keyboard shortcuts and opens the inspector window.
+// Integrates the replay Controller with the inspector Window.
 
 import { InspectorWindow } from '../ui/Window.js';
+import { Controller } from '../replay/Controller.js';
 import { Settings } from '../shared/Settings.js';
 
 export class HostUI {
   constructor(context) {
     this.context = context;
     this.window = new InspectorWindow();
+    this.controller = new Controller();
     this.frames = [];
 
     this._buildButtons();
+    this._buildReplayCanvas();
     this._installKeyboardShortcuts();
+    this._installReplayHooks();
   }
 
   _buildButtons() {
@@ -32,10 +37,19 @@ export class HostUI {
     this._uiBtn = uiBtn;
   }
 
+  _buildReplayCanvas() {
+    // Create a hidden canvas for replay
+    const canvas = document.createElement('canvas');
+    canvas.id = 'gli-replay-canvas';
+    canvas.style.cssText = 'display:none;';
+    document.body.appendChild(canvas);
+    this._replayCanvas = canvas;
+    this.controller.setOutput(canvas);
+  }
+
   _installKeyboardShortcuts() {
     document.addEventListener('keydown', (e) => {
       if (e.key === Settings.hotkeyCapture || e.key === 'F12') {
-        // Prevent browser devtools on F12 if we're using it
         if (e.key === 'F12') {
           e.preventDefault();
           e.stopPropagation();
@@ -45,6 +59,28 @@ export class HostUI {
       if (e.key === Settings.hotkeyToggleUI || e.key === 'F11') {
         e.preventDefault();
         this.window.toggle();
+      }
+    });
+  }
+
+  _installReplayHooks() {
+    // When user clicks a call in the trace, replay up to that point
+    this.window.callSelected.addListener(this, (call) => {
+      if (!this.window.currentFrame) return;
+      try {
+        this.controller.stepUntil(call.ordinal);
+      } catch (e) {
+        console.warn('[gli] Replay error:', e);
+      }
+    });
+
+    // When a new frame is selected, open it in the controller
+    this.window.frameSelected.addListener(this, (frame) => {
+      try {
+        this.controller.reset(true);
+        this.controller.openFrame(frame);
+      } catch (e) {
+        console.warn('[gli] Frame open error:', e);
       }
     });
   }
@@ -73,6 +109,7 @@ export class HostUI {
   dispose() {
     this._captureBtn?.remove();
     this._uiBtn?.remove();
+    this._replayCanvas?.remove();
     this.window?.container?.remove();
   }
 }
