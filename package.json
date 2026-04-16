@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "lint": "eslint src scripts samples --ext .js",
     "format": "prettier --write \"src/**/*.{js,css,html}\" \"samples/**/*.{js,css,html}\" \"scripts/**/*.js\"",
-    "gen:info": "node scripts/gen-info.js"
+    "gen:info": "node scripts/gen-info.js",
+    "test": "node tests/unit/GLConsts.test.js && node tests/unit/EventSource.test.js && node tests/unit/RedundancyChecker.test.js"
   },
   "devDependencies": {
     "eslint": "^9.0.0",

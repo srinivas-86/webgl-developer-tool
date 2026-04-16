@@ -29,7 +29,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["injected.js", "gli.css"],
+      "resources": ["injected.js", "gli.css", "chunks/*"],
       "matches": ["<all_urls>"]
     }
   ],

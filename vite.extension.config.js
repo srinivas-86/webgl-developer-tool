@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
 
 // Builds the Chrome MV3 extension into dist/extension/.
 // Produces: injected.js (page-world hook), content.js, background.js, manifest.json.
+// Uses ES module format — Chrome MV3 supports ES modules in service workers
+// and content scripts when declared with "type": "module" in manifest.json.
 export default defineConfig({
   resolve: {
     alias: {
@@ -26,17 +28,14 @@ export default defineConfig({
           if (asset.name && asset.name.endsWith('.css')) return 'gli.css';
           return 'assets/[name][extname]';
         },
-        format: 'iife',
-        inlineDynamicImports: false,
+        format: 'es',
       },
-      // Each entry must be standalone (iife) so Chrome can inject it.
-      preserveEntrySignatures: 'strict',
     },
     cssCodeSplit: false,
   },
   plugins: [
     {
-      name: 'copy-manifest',
+      name: 'copy-extension-assets',
       closeBundle() {
         const outDir = resolve(__dirname, 'dist/extension');
         mkdirSync(outDir, { recursive: true });
@@ -44,6 +43,15 @@ export default defineConfig({
           resolve(__dirname, 'src/extension/manifest.json'),
           resolve(outDir, 'manifest.json')
         );
+        // Copy icons
+        const iconDir = resolve(__dirname, 'src/extension/icons');
+        const outIcons = resolve(outDir, 'icons');
+        mkdirSync(outIcons, { recursive: true });
+        try {
+          for (const f of readdirSync(iconDir)) {
+            copyFileSync(resolve(iconDir, f), resolve(outIcons, f));
+          }
+        } catch { /* icons may not exist yet */ }
       },
     },
   ],
