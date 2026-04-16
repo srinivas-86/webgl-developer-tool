@@ -5,6 +5,7 @@ import { EventSource } from '../shared/EventSource.js';
 import { DRAW_CALL_NAMES } from '../shared/Info.js';
 import { isWebGL2 } from '../shared/Utilities.js';
 import { StateSnapshot } from '../host/StateSnapshot.js';
+import { RedundancyChecker } from './RedundancyChecker.js';
 
 function clearAndRestore(gl, bits) {
   const oldColorMask = gl.getParameter(gl.COLOR_WRITEMASK);
@@ -115,10 +116,22 @@ export class Controller {
     // Bind resources from initial state
     this._bindInitialResources(frame);
 
+    // Run redundancy analysis on all calls
+    this._analyzeRedundancy(frame);
+
     this.callIndex = 0;
     if (!suppressEvents) {
       this.stepCompleted.fire(0);
     }
+  }
+
+  _analyzeRedundancy(frame) {
+    const checker = new RedundancyChecker();
+    checker.initFromSnapshot(frame.initialState);
+    for (const call of frame.calls) {
+      call.isRedundant = checker.processCall(call.name, call.args);
+    }
+    frame.redundancyStats = checker.getStats();
   }
 
   _restoreResources(frame, force) {
