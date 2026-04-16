@@ -7,6 +7,7 @@
 import { inspectContext, setFrameControl, frameTerminator } from './core/host/CaptureContext.js';
 import { HostUI } from './core/host/HostUI.js';
 import { EventSource } from './core/shared/EventSource.js';
+import { internalCanvases } from './core/shared/Utilities.js';
 
 const _original_getContext = HTMLCanvasElement.prototype.getContext;
 
@@ -14,16 +15,26 @@ const _original_getContext = HTMLCanvasElement.prototype.getContext;
 const _contexts = [];
 const _uis = [];
 
+// Cache wrapped contexts so repeated getContext calls return the same wrapper.
+const _wrappedContexts = new WeakMap();
+
 /**
  * Hook HTMLCanvasElement.prototype.getContext to intercept WebGL context creation.
  */
 HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+  // If we already wrapped a WebGL context for this canvas, return it.
+  if (_wrappedContexts.has(this)) return _wrappedContexts.get(this);
+
   const result = _original_getContext.call(this, type, attrs);
   if (!result) return result;
 
-  if ((type === 'webgl' || type === 'experimental-webgl' || type === 'webgl2') && !result.isWrapped) {
+  // Skip canvases marked as internal (replay canvas, etc.)
+  if (internalCanvases.has(this)) return result;
+
+  if (type === 'webgl' || type === 'experimental-webgl' || type === 'webgl2') {
     const wrapped = inspectContext(this, result, {});
     _contexts.push(wrapped);
+    _wrappedContexts.set(this, wrapped);
 
     // Create the inspector UI for this context
     const ui = new HostUI(wrapped);

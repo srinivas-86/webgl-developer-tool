@@ -105,13 +105,26 @@ function installTimerHijacking() {
 
   // requestAnimationFrame
   if (_originals.requestAnimationFrame) {
-    let lastFrameTime = performance.now();
+    let lastFrameTime = 0;
     globalThis.requestAnimationFrame = function (callback) {
-      const time = performance.now();
-      const delta = time - lastFrameTime;
-      if (delta > _timerState.value) {
-        lastFrameTime = time;
+      // When value is 0 (normal speed), always use native rAF — no throttling.
+      if (_timerState.value === 0) {
         return _originals.requestAnimationFrame(function (ts) {
+          lastFrameTime = ts;
+          try {
+            callback(ts);
+          } finally {
+            frameTerminator.fire();
+          }
+        });
+      }
+
+      // Throttled / paused mode: delay until enough time has passed.
+      const elapsed = performance.now() - lastFrameTime;
+      const remaining = _timerState.value - elapsed;
+      if (remaining <= 0) {
+        return _originals.requestAnimationFrame(function (ts) {
+          lastFrameTime = ts;
           try {
             callback(ts);
           } finally {
@@ -119,8 +132,18 @@ function installTimerHijacking() {
           }
         });
       } else {
-        globalThis.setTimeout(() => callback(performance.now()), delta);
-        return null;
+        // Schedule via native setTimeout (bypass hijacking) then request rAF.
+        _originals.setTimeout(function () {
+          _originals.requestAnimationFrame(function (ts) {
+            lastFrameTime = ts;
+            try {
+              callback(ts);
+            } finally {
+              frameTerminator.fire();
+            }
+          });
+        }, remaining);
+        return -1; // sentinel; callers rarely use the return value
       }
     };
   }
@@ -271,9 +294,6 @@ export class CaptureContext {
     this.resources = null; // ResourceCache — set externally by inspectContext
 
     this.frameCompleted = new EventSource('frameCompleted');
-    this.frameCompleted.addListener(this, function () {
-      frameSeparator(this);
-    });
 
     // Install extensions on the raw GL context
     installExtensions(rawgl);

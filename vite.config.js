@@ -1,13 +1,13 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 
-// Default dev config: serves samples/ with the inspector as a library.
+// Default dev config: project root so both src/ and samples/ are accessible.
 export default defineConfig({
-  root: 'samples',
+  root: resolve(__dirname),
   publicDir: resolve(__dirname, 'public'),
   server: {
     port: 5173,
-    open: '/webgl1-basic/',
+    open: '/samples/webgl1-basic/',
   },
   resolve: {
     alias: {

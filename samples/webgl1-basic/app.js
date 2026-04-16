@@ -148,6 +148,8 @@ gl.bindTexture(gl.TEXTURE_2D, fboTex);
 gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
 const rbo = gl.createRenderbuffer();
 gl.bindRenderbuffer(gl.RENDERBUFFER, rbo);
@@ -308,9 +310,14 @@ function frame() {
   gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
   gl.enableVertexAttribArray(blitPosAttr);
   gl.vertexAttribPointer(blitPosAttr, 2, gl.FLOAT, false, 0, 0);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 4, 0);
 
-  // Disable attribs we're done with (just for cleanup, exercises more GL calls)
+  // Disable attribs that the cube pass left enabled (aUV, aNormal)
+  // to avoid reading from the wrong buffer with the wrong stride.
+  gl.disableVertexAttribArray(aUV);
+  gl.disableVertexAttribArray(aNormal);
+
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
   gl.disableVertexAttribArray(blitPosAttr);
 
   requestAnimationFrame(frame);

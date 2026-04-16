@@ -5,6 +5,7 @@
 import { InspectorWindow } from '../ui/Window.js';
 import { Controller } from '../replay/Controller.js';
 import { Settings } from '../shared/Settings.js';
+import { internalCanvases } from '../shared/Utilities.js';
 
 export class HostUI {
   constructor(context) {
@@ -44,6 +45,8 @@ export class HostUI {
     canvas.style.cssText = 'display:none;';
     document.body.appendChild(canvas);
     this._replayCanvas = canvas;
+    // Mark as internal so the getContext hook skips it
+    internalCanvases.add(canvas);
     this.controller.setOutput(canvas);
   }
 

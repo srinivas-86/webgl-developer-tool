@@ -78,3 +78,9 @@ export function debounce(fn, ms) {
     t = setTimeout(() => fn.apply(this, args), ms);
   };
 }
+
+/**
+ * WeakSet of canvases that should NOT be intercepted by the getContext hook.
+ * Used to prevent infinite recursion when the replay Controller creates its own context.
+ */
+export const internalCanvases = new WeakSet();
