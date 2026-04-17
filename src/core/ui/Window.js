@@ -291,13 +291,24 @@ export class InspectorWindow {
     const root = el('div', 'gli-window gli-hidden');
     this.container = root;
 
-    // Resize handle along the top edge
-    const handle = el('div', 'gli-resize-handle');
-    handle.addEventListener('mousedown', (e) => this._beginResize(e));
-    root.appendChild(handle);
+    // Resize handles (one per edge/corner — CSS hides irrelevant ones per dock)
+    const mkHandle = (cls, edge) => {
+      const h = el('div', `gli-resize-handle gli-rh-${cls}`);
+      h.addEventListener('mousedown', (e) => this._beginResize(e, edge));
+      root.appendChild(h);
+    };
+    mkHandle('n', 'n');
+    mkHandle('s', 's');
+    mkHandle('e', 'e');
+    mkHandle('w', 'w');
+    mkHandle('se', 'se');
 
     // Toolbar
     const toolbar = el('div', 'gli-toolbar');
+    toolbar.addEventListener('mousedown', (e) => {
+      // Only drag if clicking the toolbar background, not a control
+      if (e.target === toolbar) this._beginDrag(e);
+    });
 
     this._frameSelect = document.createElement('select');
     this._frameSelect.className = 'gli-sel';
@@ -336,6 +347,15 @@ export class InspectorWindow {
     this._frameInfo = el('span', 'gli-frame-info');
     toolbar.appendChild(this._frameInfo);
 
+    // Dock controls
+    const dockGroup = el('div', 'gli-dock-group');
+    this._addToolbarBtn(dockGroup, '\u2B05', 'Dock left', () => this.setDock('left'));
+    this._addToolbarBtn(dockGroup, '\u2B06', 'Dock top', () => this.setDock('top'));
+    this._addToolbarBtn(dockGroup, '\u2B07', 'Dock bottom', () => this.setDock('bottom'));
+    this._addToolbarBtn(dockGroup, '\u2B95', 'Dock right', () => this.setDock('right'));
+    this._addToolbarBtn(dockGroup, '\u2750', 'Detach', () => this.setDock('float'));
+    toolbar.appendChild(dockGroup);
+
     root.appendChild(toolbar);
 
     // Tab bar
@@ -357,6 +377,29 @@ export class InspectorWindow {
 
     this.selectTab('Trace');
     document.body.appendChild(root);
+
+    // Restore saved dock position
+    const savedDock = (() => { try { return localStorage.getItem('gli-dock'); } catch { return null; } })();
+    this.setDock(savedDock || 'bottom');
+  }
+
+  /** Set dock position: 'left', 'top', 'bottom', 'right', or 'float'. */
+  setDock(pos) {
+    const valid = ['left', 'top', 'bottom', 'right', 'float'];
+    if (!valid.includes(pos)) pos = 'bottom';
+    this._dockPos = pos;
+    this.container.dataset.dock = pos;
+    // Clear inline sizes — CSS handles sizing per dock mode.
+    this.container.style.height = '';
+    this.container.style.width = '';
+    this.container.style.top = '';
+    this.container.style.left = '';
+    if (pos === 'float') {
+      // Sensible default for detached window
+      this.container.style.top = '60px';
+      this.container.style.left = '60px';
+    }
+    try { localStorage.setItem('gli-dock', pos); } catch {}
   }
 
   _addToolbarBtn(parent, icon, title, onClick) {
@@ -367,15 +410,51 @@ export class InspectorWindow {
     return btn;
   }
 
-  _beginResize(e) {
+  _beginResize(e, edge) {
     e.preventDefault();
+    const startX = e.clientX;
     const startY = e.clientY;
-    const startHeight = this.container.getBoundingClientRect().height;
+    const rect = this.container.getBoundingClientRect();
+    const startW = rect.width, startH = rect.height;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const dock = this._dockPos;
     const onMove = (ev) => {
-      const dy = startY - ev.clientY;
-      const vh = window.innerHeight;
-      const newH = Math.max(120, Math.min(vh * 0.9, startHeight + dy));
-      this.container.style.height = newH + 'px';
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (dock === 'bottom') {
+        this.container.style.height = Math.max(120, Math.min(vh * 0.9, startH - dy)) + 'px';
+      } else if (dock === 'top') {
+        this.container.style.height = Math.max(120, Math.min(vh * 0.9, startH + dy)) + 'px';
+      } else if (dock === 'left') {
+        this.container.style.width = Math.max(240, Math.min(vw * 0.9, startW + dx)) + 'px';
+      } else if (dock === 'right') {
+        this.container.style.width = Math.max(240, Math.min(vw * 0.9, startW - dx)) + 'px';
+      } else if (dock === 'float') {
+        // Edge determines which dimension(s) to resize
+        if (edge === 'e' || edge === 'se') this.container.style.width = Math.max(240, startW + dx) + 'px';
+        if (edge === 's' || edge === 'se') this.container.style.height = Math.max(120, startH + dy) + 'px';
+      }
+    };
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+
+  _beginDrag(e) {
+    if (this._dockPos !== 'float') return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const rect = this.container.getBoundingClientRect();
+    const startTop = rect.top, startLeft = rect.left;
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      this.container.style.top = Math.max(0, startTop + dy) + 'px';
+      this.container.style.left = Math.max(0, startLeft + dx) + 'px';
     };
     const onUp = () => {
       document.removeEventListener('mousemove', onMove);

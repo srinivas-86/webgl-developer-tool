@@ -42,17 +42,12 @@
 .gli-host-btn-capture { bottom: 12px; right: 12px; }
 .gli-host-btn-ui { bottom: 12px; right: 110px; }
 
-/* ── Inspector window (bottom-docked like DevTools) ──────────────────── */
+/* ── Inspector window (dockable) ─────────────────────────────────────── */
 .gli-window {
   position: fixed;
   z-index: 99998;
-  bottom: 0; left: 0; right: 0;
-  height: 45vh;
-  min-height: 120px;
-  max-height: 90vh;
   background: var(--gli-bg);
-  border-top: 2px solid var(--gli-accent);
-  box-shadow: 0 -4px 12px rgba(0,0,0,0.4);
+  box-shadow: 0 0 12px rgba(0,0,0,0.4);
   display: flex;
   flex-direction: column;
   font-family: var(--gli-font);
@@ -62,18 +57,68 @@
 }
 .gli-window.gli-hidden { display: none; }
 
-/* Resize handle along the top edge */
+/* Dock positions (data-dock attribute driven) */
+.gli-window[data-dock="bottom"] {
+  bottom: 0; left: 0; right: 0;
+  height: 45vh; min-height: 120px; max-height: 90vh;
+  border-top: 2px solid var(--gli-accent);
+}
+.gli-window[data-dock="top"] {
+  top: 0; left: 0; right: 0;
+  height: 45vh; min-height: 120px; max-height: 90vh;
+  border-bottom: 2px solid var(--gli-accent);
+}
+.gli-window[data-dock="left"] {
+  top: 0; left: 0; bottom: 0;
+  width: 45vw; min-width: 240px; max-width: 90vw;
+  border-right: 2px solid var(--gli-accent);
+}
+.gli-window[data-dock="right"] {
+  top: 0; right: 0; bottom: 0;
+  width: 45vw; min-width: 240px; max-width: 90vw;
+  border-left: 2px solid var(--gli-accent);
+}
+.gli-window[data-dock="float"] {
+  top: 60px; left: 60px;
+  width: 800px; height: 500px;
+  border: 2px solid var(--gli-accent);
+  border-radius: 6px;
+}
+.gli-window[data-dock="float"] .gli-toolbar {
+  cursor: move;
+}
+
+/* Resize handles — hidden by default, shown per dock mode */
 .gli-resize-handle {
   position: absolute;
-  top: -3px; left: 0; right: 0;
-  height: 6px;
-  cursor: ns-resize;
   z-index: 1;
   background: transparent;
+  display: none;
 }
-.gli-resize-handle:hover {
-  background: var(--gli-accent);
-  opacity: 0.3;
+.gli-resize-handle:hover { background: var(--gli-accent); opacity: 0.4; }
+.gli-rh-n { top: -3px; left: 0; right: 0; height: 6px; cursor: ns-resize; }
+.gli-rh-s { bottom: -3px; left: 0; right: 0; height: 6px; cursor: ns-resize; }
+.gli-rh-e { top: 0; bottom: 0; right: -3px; width: 6px; cursor: ew-resize; }
+.gli-rh-w { top: 0; bottom: 0; left: -3px; width: 6px; cursor: ew-resize; }
+.gli-rh-se { bottom: -3px; right: -3px; width: 12px; height: 12px; cursor: nwse-resize; }
+
+.gli-window[data-dock="bottom"] .gli-rh-n { display: block; }
+.gli-window[data-dock="top"] .gli-rh-s { display: block; }
+.gli-window[data-dock="left"] .gli-rh-e { display: block; }
+.gli-window[data-dock="right"] .gli-rh-w { display: block; }
+.gli-window[data-dock="float"] .gli-rh-e,
+.gli-window[data-dock="float"] .gli-rh-s,
+.gli-window[data-dock="float"] .gli-rh-se { display: block; }
+
+/* Dock button group */
+.gli-dock-group {
+  display: flex;
+  gap: 2px;
+  margin-left: 8px;
+}
+.gli-dock-group .gli-tbtn {
+  min-width: 24px;
+  padding: 3px 6px;
 }
 
 /* ── Toolbar ─────────────────────────────────────────────────────────── */
