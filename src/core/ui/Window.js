@@ -393,6 +393,7 @@ export class InspectorWindow {
     this._createTab('Textures', (c) => this._buildTextures(c));
     this._createTab('Buffers', (c) => this._buildBuffers(c));
     this._createTab('Programs', (c) => this._buildPrograms(c));
+    this._createTab('Uniforms', (c) => this._buildUniforms(c));
     this._createTab('Framebuffers', (c) => this._buildFramebuffers(c));
     this._createTab('Renderbuffers', (c) => this._buildRenderbuffers(c));
 
@@ -865,6 +866,51 @@ export class InspectorWindow {
     } catch { this._replayGL = null; }
   }
 
+  /** Render a typed array as a readable matrix/vector/list. */
+  _renderTypedArrayRow(label, arr) {
+    const r = el('div', 'gli-row');
+    r.appendChild(el('span', 'gli-lbl', label));
+    const val = el('span', 'gli-val');
+    const n = arr.length;
+    const fmt = (v) => Number.isInteger(v) ? String(v) : v.toFixed(4);
+
+    let matN = 0;
+    if (n === 4) matN = 2;
+    else if (n === 9) matN = 3;
+    else if (n === 16) matN = 4;
+
+    if (matN > 0 && arr instanceof Float32Array) {
+      // Render as a mat<N> grid (column-major, so transpose for display)
+      const table = el('table', 'gli-matrix');
+      for (let row = 0; row < matN; row++) {
+        const tr = document.createElement('tr');
+        for (let col = 0; col < matN; col++) {
+          // Column-major: matrix[col * matN + row]
+          const v = arr[col * matN + row];
+          tr.appendChild(el('td', 'gli-mat-cell', fmt(v)));
+        }
+        table.appendChild(tr);
+      }
+      val.appendChild(el('span', 'gli-type-tag', `${arr.constructor.name}(${n}) mat${matN}`));
+      val.appendChild(table);
+    } else if (n <= 16) {
+      // Render as inline array
+      val.appendChild(el('span', 'gli-type-tag', `${arr.constructor.name}(${n})`));
+      const list = document.createElement('span');
+      list.textContent = '[' + Array.from(arr).map(fmt).join(', ') + ']';
+      val.appendChild(list);
+    } else {
+      // Truncated preview for long arrays
+      const head = Array.from(arr.subarray(0, 12)).map(fmt).join(', ');
+      val.appendChild(el('span', 'gli-type-tag', `${arr.constructor.name}(${n})`));
+      const list = document.createElement('span');
+      list.textContent = `[${head}, … ${n - 12} more]`;
+      val.appendChild(list);
+    }
+    r.appendChild(val);
+    return r;
+  }
+
   _showCallDetail(container, call) {
     container.innerHTML = '';
 
@@ -888,6 +934,15 @@ export class InspectorWindow {
         link.addEventListener('click', () => this._navigateToResource(a));
         r.appendChild(link);
         tbl.appendChild(r);
+      } else if (a?.constructor?.name === 'WebGLUniformLocation' && a.sourceUniformName) {
+        // Show uniform name
+        const r = el('div', 'gli-row');
+        r.appendChild(el('span', 'gli-lbl', `arg${i}`));
+        r.appendChild(el('span', 'gli-val gli-name', `"${a.sourceUniformName}"`));
+        tbl.appendChild(r);
+      } else if (ArrayBuffer.isView(a)) {
+        // Expand typed arrays inline (format matrices nicely)
+        tbl.appendChild(this._renderTypedArrayRow(`arg${i}`, a));
       } else {
         tbl.appendChild(row(`arg${i}`, formatArg(a)));
       }
@@ -1457,6 +1512,163 @@ export class InspectorWindow {
 
       this._buildUsageSection(detail, resource);
     });
+  }
+
+  // ── UNIFORMS TAB ───────────────────────────────────────────────────────
+  // Groups every uniform*() call in the frame by program and by uniform
+  // name, showing the VALUE passed to each call (latest value highlighted).
+
+  _buildUniforms(container) {
+    const wrap = el('div', 'gli-state');
+    if (!this.currentFrame) {
+      wrap.appendChild(el('div', 'gli-empty', 'No frame captured.'));
+      container.appendChild(wrap);
+      return;
+    }
+
+    const calls = this.currentFrame.calls;
+    // Collect uniform calls and associate each with the currently-bound program
+    // by walking forward through useProgram calls.
+    let currentProgram = this.currentFrame.initialState?.parameters?.[0x8B8D /* CURRENT_PROGRAM */]?.trackedObject || null;
+    const groups = new Map(); // program (TrackedProgram or 'unknown') → Map(uniformName → array of calls)
+
+    const addCall = (prog, name, call) => {
+      const key = prog || 'unknown';
+      if (!groups.has(key)) groups.set(key, new Map());
+      const pm = groups.get(key);
+      if (!pm.has(name)) pm.set(name, []);
+      pm.get(name).push(call);
+    };
+
+    for (const call of calls) {
+      if (call.name === 'useProgram') {
+        currentProgram = call.args[0]?.trackedObject || call.args[0] || null;
+        if (currentProgram && !currentProgram.getName && currentProgram.type) {
+          // Already a tracked object
+        }
+        continue;
+      }
+      if (call.name.startsWith('uniform') && call.name !== 'uniformBlockBinding') {
+        // First arg is WebGLUniformLocation with .sourceUniformName
+        const loc = call.args[0];
+        const uName = loc?.sourceUniformName || '(unknown)';
+        const prog = loc?.sourceProgram || currentProgram;
+        addCall(prog, uName, call);
+      }
+    }
+
+    if (groups.size === 0) {
+      wrap.appendChild(el('div', 'gli-empty', 'No uniform calls in this frame.'));
+      container.appendChild(wrap);
+      return;
+    }
+
+    for (const [prog, uniforms] of groups) {
+      const section = el('div', 'gli-state-group');
+      const title = el('h3', 'gli-group-title');
+      if (prog === 'unknown' || !prog?.getName) {
+        title.textContent = 'Unknown program';
+      } else {
+        title.appendChild(document.createTextNode('Program: '));
+        const link = el('span', 'gli-res-link', prog.getName());
+        link.addEventListener('click', () => this._navigateToResource(prog));
+        title.appendChild(link);
+      }
+      section.appendChild(title);
+
+      const tbl = el('table', 'gli-state-tbl gli-uniform-tbl');
+      const hdr = document.createElement('tr');
+      for (const h of ['Uniform', 'Type', 'Last Value', 'Sets', 'Calls'])
+        hdr.appendChild(el('th', null, h));
+      tbl.appendChild(hdr);
+
+      // Try to get type info from the program
+      const typeByName = {};
+      if (prog?.uniformInfos) {
+        for (const u of prog.uniformInfos) typeByName[u.name] = u;
+      }
+
+      // Sort uniforms alphabetically
+      const sortedNames = Array.from(uniforms.keys()).sort();
+      for (const uName of sortedNames) {
+        const uCalls = uniforms.get(uName);
+        const lastCall = uCalls[uCalls.length - 1];
+        const info = typeByName[uName] || typeByName[uName.replace(/\[\d+\]$/, '')];
+
+        const tr = document.createElement('tr');
+        tr.appendChild(el('td', 'gli-name', uName));
+        tr.appendChild(el('td', null, info ? enumToString(info.type) : lastCall.name));
+
+        // Value cell — last value set for this uniform
+        const valTd = document.createElement('td');
+        valTd.appendChild(this._renderUniformValue(lastCall));
+        tr.appendChild(valTd);
+
+        tr.appendChild(el('td', 'gli-u-sets', String(uCalls.length)));
+
+        // Clickable list of call ordinals
+        const callsTd = document.createElement('td');
+        callsTd.className = 'gli-u-calls';
+        uCalls.forEach((c, idx) => {
+          if (idx > 0) callsTd.appendChild(document.createTextNode(', '));
+          const link = el('span', 'gli-res-link', '#' + c.ordinal);
+          link.addEventListener('click', () => {
+            this.selectTab('Trace');
+            requestAnimationFrame(() => this._selectCallByOrdinal(c.ordinal));
+          });
+          callsTd.appendChild(link);
+        });
+        tr.appendChild(callsTd);
+
+        tbl.appendChild(tr);
+      }
+
+      section.appendChild(tbl);
+      wrap.appendChild(section);
+    }
+
+    container.appendChild(wrap);
+  }
+
+  /** Render the value passed to a uniform*() call as a readable string/matrix. */
+  _renderUniformValue(call) {
+    const fn = call.name;
+    const args = call.args;
+    // uniformMatrix*fv(location, transpose, value)
+    if (fn.startsWith('uniformMatrix')) {
+      const arr = args[2];
+      if (ArrayBuffer.isView(arr)) {
+        const wrap = document.createElement('span');
+        const sz = fn === 'uniformMatrix2fv' ? 2 : fn === 'uniformMatrix3fv' ? 3 : 4;
+        if (arr.length === sz * sz) {
+          const table = el('table', 'gli-matrix gli-matrix-inline');
+          for (let row = 0; row < sz; row++) {
+            const tr = document.createElement('tr');
+            for (let col = 0; col < sz; col++) {
+              const v = arr[col * sz + row];
+              tr.appendChild(el('td', 'gli-mat-cell', v.toFixed(2)));
+            }
+            table.appendChild(tr);
+          }
+          wrap.appendChild(table);
+          return wrap;
+        }
+        return document.createTextNode(`[${Array.from(arr).slice(0, 4).map((v) => v.toFixed(2)).join(', ')}…]`);
+      }
+    }
+    // uniform1i / uniform1f: scalar value
+    if (/^uniform[1234][ifu]$/.test(fn)) {
+      return document.createTextNode(args.slice(1).map((a) => typeof a === 'number' ? (Number.isInteger(a) ? String(a) : a.toFixed(4)) : String(a)).join(', '));
+    }
+    // uniform*v: array value
+    if (/^uniform[1234][ifu]v$/.test(fn)) {
+      const arr = args[1];
+      if (ArrayBuffer.isView(arr)) {
+        const items = Array.from(arr).slice(0, 8).map((v) => Number.isInteger(v) ? String(v) : v.toFixed(4));
+        return document.createTextNode('[' + items.join(', ') + (arr.length > 8 ? ', …' : '') + ']');
+      }
+    }
+    return document.createTextNode(formatArgs(args.slice(1)));
   }
 
   // ── FRAMEBUFFERS TAB ───────────────────────────────────────────────────
