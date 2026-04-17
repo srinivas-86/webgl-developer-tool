@@ -333,11 +333,27 @@ export class Controller {
   }
 
   /**
-   * Run a single draw call in isolation — all other draws are skipped.
+   * Run a single draw call in isolation — other draws to the SAME framebuffer
+   * are skipped, but draws to other framebuffers (render-to-texture passes
+   * that populate resources sampled by the target) are kept so the target
+   * has valid inputs to sample.
    */
   runIsolatedDraw(frame, targetCall) {
     this.openFrame(frame, true);
     const gl = this.gl;
+
+    // Determine target's framebuffer by simulating fb bindings through the
+    // captured call list up to the target call.
+    const initialFbo = frame.initialState?.parameters?.[gl.FRAMEBUFFER_BINDING] || null;
+    const fboAtCall = new Map(); // call -> fbo binding at time of call
+    let curFbo = initialFbo;
+    for (const c of frame.calls) {
+      if (c.name === 'bindFramebuffer') {
+        curFbo = c.args[1] || null;
+      }
+      fboAtCall.set(c, curFbo);
+    }
+    const targetFbo = fboAtCall.get(targetCall);
 
     this.beginStepping();
     while (this.callIndex < this.currentFrame.calls.length) {
@@ -345,13 +361,17 @@ export class Controller {
 
       let shouldExec = true;
       if (call === targetCall) {
-        // Clear before the target draw
+        // Clear the target framebuffer before the target draw
         clearAndRestore(gl, gl.COLOR_BUFFER_BIT);
         shouldExec = true;
       } else if (call.name === 'clear') {
-        shouldExec = true;
+        // Skip clears to the target framebuffer (we already cleared), but
+        // keep clears to other framebuffers (they prep sampled resources).
+        shouldExec = fboAtCall.get(call) !== targetFbo;
       } else if (DRAW_CALL_NAMES.has(call.name)) {
-        shouldExec = false; // skip other draws
+        // Skip other draws to the SAME framebuffer as the target; keep
+        // draws to other framebuffers so their outputs are available.
+        shouldExec = fboAtCall.get(call) !== targetFbo;
       }
 
       if (shouldExec) {
