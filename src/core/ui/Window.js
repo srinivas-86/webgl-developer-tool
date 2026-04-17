@@ -291,6 +291,11 @@ export class InspectorWindow {
     const root = el('div', 'gli-window gli-hidden');
     this.container = root;
 
+    // Resize handle along the top edge
+    const handle = el('div', 'gli-resize-handle');
+    handle.addEventListener('mousedown', (e) => this._beginResize(e));
+    root.appendChild(handle);
+
     // Toolbar
     const toolbar = el('div', 'gli-toolbar');
 
@@ -360,6 +365,24 @@ export class InspectorWindow {
     btn.addEventListener('click', onClick);
     parent.appendChild(btn);
     return btn;
+  }
+
+  _beginResize(e) {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startHeight = this.container.getBoundingClientRect().height;
+    const onMove = (ev) => {
+      const dy = startY - ev.clientY;
+      const vh = window.innerHeight;
+      const newH = Math.max(120, Math.min(vh * 0.9, startHeight + dy));
+      this.container.style.height = newH + 'px';
+    };
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
   }
 
   _createTab(name, buildFn) {
