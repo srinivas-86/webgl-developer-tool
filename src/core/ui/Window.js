@@ -357,7 +357,7 @@ export class InspectorWindow {
     });
     stackToggle.title = 'Capture a JS stack for every GL call (slower). On next capture.';
     stackToggle.appendChild(stackChk);
-    stackToggle.appendChild(document.createTextNode(' Stacks'));
+    stackToggle.appendChild(document.createTextNode(' JS Stacks'));
     toolbar.appendChild(stackToggle);
 
     this._callCounter = el('span', 'gli-call-counter');
