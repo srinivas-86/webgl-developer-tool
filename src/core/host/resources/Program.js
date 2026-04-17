@@ -50,6 +50,18 @@ export class TrackedProgram extends Resource {
       return result;
     };
 
+    // Tag uniform locations with their source program and name so
+    // transformArgs() can re-resolve them on the mirror program at replay time.
+    const origGetUniformLocation = gl.getUniformLocation;
+    gl.getUniformLocation = function (program, name) {
+      const loc = origGetUniformLocation.apply(gl, arguments);
+      if (loc && program?.trackedObject) {
+        loc.sourceProgram = program.trackedObject;
+        loc.sourceUniformName = name;
+      }
+      return loc;
+    };
+
     const origLinkProgram = gl.linkProgram;
     gl.linkProgram = function (program) {
       const result = origLinkProgram.apply(gl, arguments);

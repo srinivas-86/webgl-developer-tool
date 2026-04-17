@@ -81,7 +81,10 @@ export class Resource {
   }
 
   restoreVersion(gl, version, force = false, options = {}) {
-    if (force || this.mirror.version !== version) {
+    // Rebuild if the GL context changed, the target was disposed, the version
+    // changed, or force is set. Without the target check, a dispose + re-open
+    // would leave mirror.target=null but mirror.version=version and skip.
+    if (force || this.mirror.version !== version || !this.mirror.target || this.mirror.gl !== gl) {
       this.disposeMirror();
       this.mirror.gl = gl;
       this.mirror.version = version;

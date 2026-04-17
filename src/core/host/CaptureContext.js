@@ -161,10 +161,12 @@ function installTimerHijacking() {
 // ── Per-call trampoline ───────────────────────────────────────────────────────
 
 function wrapFunction(context, functionName) {
-  const originalFunction = context.rawgl[functionName];
   const stats = context.statistics;
   return function () {
     const gl = context.rawgl;
+    // Dynamic dispatch: read the current rawgl method each call so overrides
+    // installed after wrapping (e.g., ResourceCache.setCaptures) are invoked.
+    const originalFunction = gl[functionName];
 
     // First call of a new frame?
     if (!context.inFrame) {
