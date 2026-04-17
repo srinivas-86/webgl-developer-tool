@@ -18,6 +18,10 @@ export class HostUI {
     this._buildReplayCanvas();
     this._installKeyboardShortcuts();
     this._installReplayHooks();
+
+    // Wire context and replay canvas to window for previews
+    this.window.setContext(context);
+    this.window.setReplayCanvas(this._replayCanvas);
   }
 
   _buildButtons() {
@@ -39,10 +43,10 @@ export class HostUI {
   }
 
   _buildReplayCanvas() {
-    // Create a hidden canvas for replay
+    // Create an offscreen canvas for replay (hidden but not display:none so it renders)
     const canvas = document.createElement('canvas');
     canvas.id = 'gli-replay-canvas';
-    canvas.style.cssText = 'display:none;';
+    canvas.style.cssText = 'position:fixed;left:-9999px;top:-9999px;pointer-events:none;';
     document.body.appendChild(canvas);
     this._replayCanvas = canvas;
     // Mark as internal so the getContext hook skips it
@@ -84,6 +88,16 @@ export class HostUI {
         this.controller.openFrame(frame);
       } catch (e) {
         console.warn('[gli] Frame open error:', e);
+      }
+    });
+
+    // Isolate draw call
+    this.window.onIsolateDraw((call) => {
+      if (!this.window.currentFrame) return;
+      try {
+        this.controller.runIsolatedDraw(this.window.currentFrame, call);
+      } catch (e) {
+        console.warn('[gli] Isolate draw error:', e);
       }
     });
   }

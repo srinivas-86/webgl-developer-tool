@@ -1,33 +1,267 @@
 // Window — the main inspector UI shell with tabs.
-// Modern rewrite — all DOM created programmatically, no external template deps.
+// Modern rewrite — rich panels matching the original WebGL-Inspector.
 
 import './gli.css';
-import { enumToString } from '../shared/GLConsts.js';
-import { FunctionType, DRAW_CALL_NAMES } from '../shared/Info.js';
+import { enumToString, isKnownEnum } from '../shared/GLConsts.js';
+import { DRAW_CALL_NAMES } from '../shared/Info.js';
 import { EventSource } from '../shared/EventSource.js';
+import { formatBytes } from '../shared/Utilities.js';
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+/** Decompose a clear-bitmask value into named flags. */
+const CLEAR_BITS = [
+  [0x00004000, 'COLOR_BUFFER_BIT'],
+  [0x00000100, 'DEPTH_BUFFER_BIT'],
+  [0x00000400, 'STENCIL_BUFFER_BIT'],
+];
+function formatClearMask(v) {
+  const parts = [];
+  let rest = v;
+  for (const [bit, name] of CLEAR_BITS) {
+    if ((v & bit) === bit) { parts.push(name); rest &= ~bit; }
+  }
+  if (rest) parts.push(`0x${rest.toString(16).toUpperCase()}`);
+  return parts.join(' | ') || '0';
+}
 
 /**
- * Format a Call's arguments for display.
+ * Per-function arg-index hints: whether an arg at position N should be resolved
+ * as an enum even if its numeric value is small (0-255). GL primitives like
+ * TRIANGLES=4, LINES=1 would otherwise conflict with indices/counts/sizes.
  */
-function formatArgs(args) {
-  return Array.from(args)
-    .map((a) => {
-      if (a == null) return 'null';
-      if (typeof a === 'number') {
-        // If it looks like a GL enum (> 0x1000), resolve it
-        if (a > 0x0fff && Number.isInteger(a)) return enumToString(a);
-        return String(a);
-      }
-      if (typeof a === 'boolean') return String(a);
-      if (typeof a === 'string') return `"${a}"`;
-      if (ArrayBuffer.isView(a)) return `${a.constructor.name}(${a.length})`;
-      if (a.trackedObject) return a.trackedObject.getName();
-      if (a.getName) return a.getName();
-      if (a.constructor?.name?.startsWith('WebGL')) return a.constructor.name;
-      return String(a);
-    })
-    .join(', ');
+const ENUM_ARG_HINTS = {
+  drawArrays: [true, false, false],        // mode
+  drawElements: [true, false, true, false], // mode, count, type, offset
+  drawArraysInstanced: [true, false, false, false],
+  drawElementsInstanced: [true, false, true, false, false],
+};
+
+/** Format a single arg to plain text. */
+function formatArg(a, callName, argIndex) {
+  if (a == null) return 'null';
+  if (typeof a === 'number') {
+    // clear() mask arg — decompose into named flags
+    if (callName === 'clear' && argIndex === 0) return formatClearMask(a);
+    if (Number.isInteger(a) && isKnownEnum(a)) {
+      // Large values (>= 0x100) are almost always GL enums.
+      if (a >= 0x100) return enumToString(a);
+      // Small values: only resolve if an explicit hint says this arg is an enum.
+      const hint = ENUM_ARG_HINTS[callName];
+      if (hint && hint[argIndex]) return enumToString(a);
+    }
+    return String(a);
+  }
+  if (typeof a === 'boolean') return String(a);
+  if (typeof a === 'string') return `"${a}"`;
+  if (ArrayBuffer.isView(a)) return `${a.constructor.name}(${a.length})`;
+  if (a.getName) return a.getName();
+  if (a.trackedObject) return a.trackedObject.getName();
+  if (a.constructor?.name?.startsWith('WebGL')) return a.constructor.name;
+  return String(a);
 }
+
+function formatArgs(args, callName) {
+  return Array.from(args).map((a, i) => formatArg(a, callName, i)).join(', ');
+}
+
+/** Check if arg is a tracked resource (texture, buffer, program, etc.). */
+function isResource(a) {
+  return a && (a.getName || a.trackedObject);
+}
+
+/** Get display name for a resource arg. */
+function resourceName(a) {
+  if (a.getName) return a.getName();
+  if (a.trackedObject) return a.trackedObject.getName();
+  return null;
+}
+
+/** Get resource type string for a resource arg. */
+function resourceType(a) {
+  if (a.type) return a.type;
+  if (a.trackedObject) return a.trackedObject.type;
+  return null;
+}
+
+/**
+ * Build trace call DOM with clickable resource links.
+ * Returns a DocumentFragment with the formatted call text.
+ */
+function buildCallDOM(call, onResourceClick) {
+  const frag = document.createDocumentFragment();
+
+  const fnSpan = el('span', 'gli-t-fn', call.name);
+  frag.appendChild(fnSpan);
+
+  const openParen = document.createTextNode('(');
+  frag.appendChild(openParen);
+
+  for (let i = 0; i < call.args.length; i++) {
+    if (i > 0) frag.appendChild(document.createTextNode(', '));
+    const a = call.args[i];
+    if (isResource(a)) {
+      const link = el('span', 'gli-res-link', resourceName(a));
+      link.dataset.resType = resourceType(a) || '';
+      if (onResourceClick) {
+        link.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onResourceClick(a);
+        });
+      }
+      frag.appendChild(link);
+    } else {
+      frag.appendChild(document.createTextNode(formatArg(a, call.name, i)));
+    }
+  }
+
+  frag.appendChild(document.createTextNode(')'));
+  return frag;
+}
+
+/** State params that are enums and should resolve small numeric values. */
+const ENUM_STATE_PARAMS = new Set([
+  'BLEND_SRC_RGB', 'BLEND_DST_RGB', 'BLEND_SRC_ALPHA', 'BLEND_DST_ALPHA',
+  'BLEND_EQUATION_RGB', 'BLEND_EQUATION_ALPHA',
+  'DEPTH_FUNC', 'STENCIL_FUNC', 'STENCIL_BACK_FUNC',
+  'STENCIL_FAIL', 'STENCIL_PASS_DEPTH_FAIL', 'STENCIL_PASS_DEPTH_PASS',
+  'STENCIL_BACK_FAIL', 'STENCIL_BACK_PASS_DEPTH_FAIL', 'STENCIL_BACK_PASS_DEPTH_PASS',
+  'CULL_FACE_MODE', 'FRONT_FACE',
+  'ACTIVE_TEXTURE', 'GENERATE_MIPMAP_HINT',
+]);
+
+/** Per-param canonical enum name overrides for values that collide with primitives. */
+const BLEND_FACTOR_NAMES = { 0: 'ZERO', 1: 'ONE' };
+const PARAM_ENUM_OVERRIDE = {
+  BLEND_SRC_RGB: BLEND_FACTOR_NAMES,
+  BLEND_DST_RGB: BLEND_FACTOR_NAMES,
+  BLEND_SRC_ALPHA: BLEND_FACTOR_NAMES,
+  BLEND_DST_ALPHA: BLEND_FACTOR_NAMES,
+};
+
+function resolveStateEnum(value, paramName) {
+  const override = PARAM_ENUM_OVERRIDE[paramName];
+  if (override && override[value] != null) return override[value];
+  return enumToString(value);
+}
+
+function formatStateValue(value, paramName) {
+  if (value == null) return 'null';
+  if (typeof value === 'boolean') return String(value);
+  if (typeof value === 'number') {
+    if (Number.isInteger(value) && isKnownEnum(value)) {
+      // Only auto-resolve large values (>= 0x100) — small values conflict with
+      // primitive-type enums (POINTS=0, LINES=1, etc.) and float state values.
+      if (value >= 0x100) return resolveStateEnum(value, paramName);
+      // For known enum-typed state params, resolve small values too.
+      if (paramName && ENUM_STATE_PARAMS.has(paramName)) return resolveStateEnum(value, paramName);
+    }
+    return String(value);
+  }
+  if (ArrayBuffer.isView(value) || Array.isArray(value)) {
+    const arr = Array.from(value);
+    if (arr.length <= 16) {
+      return `[${arr.map((v) => (typeof v === 'number' ? (Number.isInteger(v) ? v : v.toFixed(4)) : String(v))).join(', ')}]`;
+    }
+    return `[${arr.length} elements]`;
+  }
+  if (value?.trackedObject) return value.trackedObject.getName();
+  if (value?.constructor?.name?.startsWith('WebGL')) return value.constructor.name;
+  return String(value);
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function row(label, value, cls) {
+  const r = el('div', 'gli-row' + (cls ? ' ' + cls : ''));
+  r.appendChild(el('span', 'gli-lbl', label));
+  r.appendChild(el('span', 'gli-val', String(value)));
+  return r;
+}
+
+/** Simple GLSL syntax highlighter. */
+function highlightGLSL(source) {
+  const keywords = /\b(attribute|varying|uniform|in|out|flat|layout|precision|highp|mediump|lowp|const|struct|if|else|for|while|do|return|break|continue|discard|void|true|false)\b/g;
+  const types = /\b(float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|mat[234]x[234]|sampler2D|sampler3D|samplerCube|sampler2DArray|isampler\w+|usampler\w+)\b/g;
+  const numbers = /\b(\d+\.?\d*([eE][+-]?\d+)?[fu]?)\b/g;
+  const comments = /(\/\/.*$|\/\*[\s\S]*?\*\/)/gm;
+  const preproc = /^(\s*#\s*\w+.*$)/gm;
+
+  let html = source
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  html = html.replace(comments, '<span class="gl-cmt">$1</span>');
+  html = html.replace(preproc, '<span class="gl-pp">$1</span>');
+  html = html.replace(keywords, '<span class="gl-kw">$1</span>');
+  html = html.replace(types, '<span class="gl-ty">$1</span>');
+  html = html.replace(numbers, '<span class="gl-num">$1</span>');
+  return html;
+}
+
+// ── State grouping ─────────────────────────────────────────────────────────
+
+const STATE_GROUPS = [
+  {
+    name: 'Blending',
+    params: [
+      'BLEND', 'BLEND_SRC_RGB', 'BLEND_DST_RGB', 'BLEND_SRC_ALPHA', 'BLEND_DST_ALPHA',
+      'BLEND_EQUATION_RGB', 'BLEND_EQUATION_ALPHA', 'BLEND_COLOR',
+    ],
+  },
+  {
+    name: 'Depth',
+    params: ['DEPTH_TEST', 'DEPTH_FUNC', 'DEPTH_WRITEMASK', 'DEPTH_RANGE', 'DEPTH_CLEAR_VALUE'],
+  },
+  {
+    name: 'Stencil',
+    params: [
+      'STENCIL_TEST',
+      'STENCIL_FUNC', 'STENCIL_REF', 'STENCIL_VALUE_MASK', 'STENCIL_WRITEMASK',
+      'STENCIL_FAIL', 'STENCIL_PASS_DEPTH_FAIL', 'STENCIL_PASS_DEPTH_PASS',
+      'STENCIL_BACK_FUNC', 'STENCIL_BACK_REF', 'STENCIL_BACK_VALUE_MASK', 'STENCIL_BACK_WRITEMASK',
+      'STENCIL_BACK_FAIL', 'STENCIL_BACK_PASS_DEPTH_FAIL', 'STENCIL_BACK_PASS_DEPTH_PASS',
+      'STENCIL_CLEAR_VALUE',
+    ],
+  },
+  {
+    name: 'Rasterization',
+    params: [
+      'CULL_FACE', 'CULL_FACE_MODE', 'FRONT_FACE', 'LINE_WIDTH',
+      'POLYGON_OFFSET_FILL', 'POLYGON_OFFSET_FACTOR', 'POLYGON_OFFSET_UNITS',
+    ],
+  },
+  {
+    name: 'Viewport & Scissor',
+    params: ['VIEWPORT', 'SCISSOR_TEST', 'SCISSOR_BOX'],
+  },
+  {
+    name: 'Color',
+    params: ['COLOR_WRITEMASK', 'COLOR_CLEAR_VALUE', 'DITHER'],
+  },
+  {
+    name: 'Bindings',
+    params: [
+      'CURRENT_PROGRAM', 'ARRAY_BUFFER_BINDING', 'ELEMENT_ARRAY_BUFFER_BINDING',
+      'FRAMEBUFFER_BINDING', 'RENDERBUFFER_BINDING', 'ACTIVE_TEXTURE',
+    ],
+  },
+  {
+    name: 'Pixel Store',
+    params: [
+      'PACK_ALIGNMENT', 'UNPACK_ALIGNMENT', 'UNPACK_FLIP_Y_WEBGL',
+      'UNPACK_PREMULTIPLY_ALPHA_WEBGL', 'UNPACK_COLORSPACE_CONVERSION_WEBGL',
+    ],
+  },
+];
+
+// ── InspectorWindow ────────────────────────────────────────────────────────
 
 export class InspectorWindow {
   constructor() {
@@ -36,80 +270,108 @@ export class InspectorWindow {
     this.frames = [];
     this.currentFrame = null;
     this.selectedCall = null;
+    this._context = null; // CaptureContext — set by HostUI
 
     this.callSelected = new EventSource('callSelected');
     this.frameSelected = new EventSource('frameSelected');
 
     this._tabs = [];
-    this._tabContents = new Map();
     this._activeTab = null;
 
     this._build();
   }
 
+  setContext(ctx) {
+    this._context = ctx;
+  }
+
+  // ── DOM construction ───────────────────────────────────────────────────
+
   _build() {
-    // Main container
-    const el = document.createElement('div');
-    el.className = 'gli-window gli-hidden';
-    this.container = el;
+    const root = el('div', 'gli-window gli-hidden');
+    this.container = root;
 
     // Toolbar
-    const toolbar = document.createElement('div');
-    toolbar.className = 'gli-toolbar';
+    const toolbar = el('div', 'gli-toolbar');
 
     this._frameSelect = document.createElement('select');
+    this._frameSelect.className = 'gli-sel';
     this._frameSelect.addEventListener('change', () => {
       const idx = this._frameSelect.selectedIndex;
-      if (idx >= 0 && this.frames[idx]) {
-        this.selectFrame(this.frames[idx]);
-      }
+      if (idx >= 0 && this.frames[idx]) this.selectFrame(this.frames[idx]);
     });
     toolbar.appendChild(this._frameSelect);
 
-    this._frameInfo = document.createElement('span');
-    this._frameInfo.className = 'gli-frame-info';
+    // Toolbar buttons
+    const btnGroup = el('div', 'gli-btn-group');
+    this._addToolbarBtn(btnGroup, '\u23EE', 'Restart (F10)', () => this._stepTo(0));
+    this._addToolbarBtn(btnGroup, '\u25C0', 'Step back (F6)', () => this._stepBy(-1));
+    this._addToolbarBtn(btnGroup, '\u25B6', 'Step forward (F8)', () => this._stepBy(1));
+    this._addToolbarBtn(btnGroup, '\u23E9', 'Next draw (F7)', () => this._stepNextDraw());
+    this._addToolbarBtn(btnGroup, '\u23ED', 'Run to end (F9)', () => this._stepTo(-1));
+    toolbar.appendChild(btnGroup);
+
+    // Redundant call toggle
+    const redundantToggle = el('label', 'gli-toggle');
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.checked = true;
+    chk.addEventListener('change', () => {
+      this._showRedundant = chk.checked;
+      this._refreshActiveTab();
+    });
+    this._showRedundant = true;
+    redundantToggle.appendChild(chk);
+    redundantToggle.appendChild(document.createTextNode(' Redundant'));
+    toolbar.appendChild(redundantToggle);
+
+    this._callCounter = el('span', 'gli-call-counter');
+    toolbar.appendChild(this._callCounter);
+
+    this._frameInfo = el('span', 'gli-frame-info');
     toolbar.appendChild(this._frameInfo);
 
-    el.appendChild(toolbar);
+    root.appendChild(toolbar);
 
     // Tab bar
-    const tabBar = document.createElement('div');
-    tabBar.className = 'gli-tabs';
+    const tabBar = el('div', 'gli-tabs');
     this._tabBar = tabBar;
-    el.appendChild(tabBar);
+    root.appendChild(tabBar);
 
-    // Tab content container
-    this._contentArea = document.createElement('div');
-    this._contentArea.style.cssText = 'flex:1;display:flex;overflow:hidden;';
-    el.appendChild(this._contentArea);
+    // Content area
+    this._contentArea = el('div', 'gli-content');
+    root.appendChild(this._contentArea);
 
-    // Create default tabs
-    this._createTab('Trace', () => this._buildTraceContent());
-    this._createTab('Timeline', () => this._buildTimelineContent());
-    this._createTab('State', () => this._buildStateContent());
-    this._createTab('Textures', () => this._buildResourceContent('Texture'));
-    this._createTab('Buffers', () => this._buildResourceContent('Buffer'));
-    this._createTab('Programs', () => this._buildResourceContent('Program'));
-    this._createTab('VAOs', () => this._buildResourceContent('VertexArrayObject'));
+    // Create tabs
+    this._createTab('Trace', (c) => this._buildTrace(c));
+    this._createTab('Timeline', (c) => this._buildTimeline(c));
+    this._createTab('State', (c) => this._buildState(c));
+    this._createTab('Textures', (c) => this._buildTextures(c));
+    this._createTab('Buffers', (c) => this._buildBuffers(c));
+    this._createTab('Programs', (c) => this._buildPrograms(c));
 
     this.selectTab('Trace');
+    document.body.appendChild(root);
+  }
 
-    document.body.appendChild(el);
+  _addToolbarBtn(parent, icon, title, onClick) {
+    const btn = el('button', 'gli-tbtn', icon);
+    btn.title = title;
+    btn.addEventListener('click', onClick);
+    parent.appendChild(btn);
+    return btn;
   }
 
   _createTab(name, buildFn) {
-    const tab = document.createElement('div');
-    tab.className = 'gli-tab';
-    tab.textContent = name;
+    const tab = el('div', 'gli-tab', name);
     tab.addEventListener('click', () => this.selectTab(name));
     this._tabBar.appendChild(tab);
 
-    const content = document.createElement('div');
-    content.className = 'gli-tab-content';
+    const content = el('div', 'gli-tab-content');
     content.dataset.tab = name;
     this._contentArea.appendChild(content);
 
-    this._tabs.push({ name, tab, content, buildFn, built: false });
+    this._tabs.push({ name, tab, content, buildFn });
   }
 
   selectTab(name) {
@@ -117,27 +379,16 @@ export class InspectorWindow {
       const active = t.name === name;
       t.tab.classList.toggle('active', active);
       t.content.classList.toggle('active', active);
-      if (active && !t.built) {
-        t.buildFn(t.content);
-        t.built = true;
-      }
     }
     this._activeTab = name;
+    this._refreshActiveTab();
   }
 
-  show() {
-    this.visible = true;
-    this.container.classList.remove('gli-hidden');
-  }
+  // ── Public API ─────────────────────────────────────────────────────────
 
-  hide() {
-    this.visible = false;
-    this.container.classList.add('gli-hidden');
-  }
-
-  toggle() {
-    this.visible ? this.hide() : this.show();
-  }
+  show() { this.visible = true; this.container.classList.remove('gli-hidden'); }
+  hide() { this.visible = false; this.container.classList.add('gli-hidden'); }
+  toggle() { this.visible ? this.hide() : this.show(); }
 
   appendFrame(frame) {
     this.frames.push(frame);
@@ -150,234 +401,787 @@ export class InspectorWindow {
 
   selectFrame(frame) {
     this.currentFrame = frame;
+    this.selectedCall = null;
     this._frameInfo.textContent = `${frame.calls.length} calls`;
+    this._callCounter.textContent = '';
     this.frameSelected.fire(frame);
     this._refreshActiveTab();
   }
 
   _refreshActiveTab() {
-    // Rebuild active tab content
     for (const t of this._tabs) {
       if (t.name === this._activeTab) {
         t.content.innerHTML = '';
         t.buildFn(t.content);
-        t.built = true;
         break;
       }
     }
   }
 
-  // ── Trace tab ─────────────────────────────────────────────────────────
+  // ── Stepping ───────────────────────────────────────────────────────────
 
-  _buildTraceContent(container) {
-    if (!container) container = this._getTabContent('Trace');
-    const wrap = document.createElement('div');
-    wrap.className = 'gli-trace';
+  _stepTo(idx) {
+    if (!this.currentFrame) return;
+    const calls = this.currentFrame.calls;
+    if (!calls.length) return;
+    if (idx < 0) idx = calls.length - 1;
+    this._selectCallByOrdinal(idx);
+  }
 
-    const list = document.createElement('ul');
-    list.className = 'gli-trace-list';
+  _stepBy(delta) {
+    if (!this.currentFrame) return;
+    const calls = this.currentFrame.calls;
+    const cur = this.selectedCall ? this.selectedCall.ordinal : -1;
+    const next = Math.max(0, Math.min(calls.length - 1, cur + delta));
+    this._selectCallByOrdinal(next);
+  }
 
-    const detail = document.createElement('div');
-    detail.className = 'gli-detail';
-    detail.innerHTML = '<h3>Select a call</h3>';
+  _stepNextDraw() {
+    if (!this.currentFrame) return;
+    const calls = this.currentFrame.calls;
+    const cur = this.selectedCall ? this.selectedCall.ordinal : -1;
+    for (let i = cur + 1; i < calls.length; i++) {
+      if (DRAW_CALL_NAMES.has(calls[i].name)) { this._selectCallByOrdinal(i); return; }
+    }
+  }
 
-    if (this.currentFrame) {
-      for (const call of this.currentFrame.calls) {
-        const li = document.createElement('li');
-        li.className = 'gli-trace-item';
-        if (call.type === 0) li.classList.add('mark');
-        if (DRAW_CALL_NAMES.has(call.name)) li.classList.add('draw-call');
-        if (call.isRedundant) li.classList.add('redundant');
+  _stepPrevDraw() {
+    if (!this.currentFrame) return;
+    const calls = this.currentFrame.calls;
+    const cur = this.selectedCall ? this.selectedCall.ordinal : calls.length;
+    for (let i = cur - 1; i >= 0; i--) {
+      if (DRAW_CALL_NAMES.has(calls[i].name)) { this._selectCallByOrdinal(i); return; }
+    }
+  }
 
-        const ord = document.createElement('span');
-        ord.className = 'gli-trace-ordinal';
-        ord.textContent = call.ordinal;
+  _selectCallByOrdinal(ord) {
+    if (!this.currentFrame) return;
+    const call = this.currentFrame.calls[ord];
+    if (!call) return;
+    this.selectedCall = call;
+    this._callCounter.textContent = `${ord + 1} / ${this.currentFrame.calls.length}`;
+    this.callSelected.fire(call);
 
-        const name = document.createElement('span');
-        name.className = 'gli-trace-name';
-        name.textContent = `${call.name}(${formatArgs(call.args)})`;
+    // Update trace list selection
+    const items = this.container.querySelectorAll('.gli-trace-item');
+    items.forEach((li) => li.classList.remove('selected'));
+    if (items[ord]) {
+      items[ord].classList.add('selected');
+      items[ord].scrollIntoView({ block: 'nearest' });
+    }
+    // Update detail panel
+    const detail = this.container.querySelector('.gli-trace .gli-detail');
+    if (detail) this._showCallDetail(detail, call);
+  }
 
-        const dur = document.createElement('span');
-        dur.className = 'gli-trace-duration';
-        dur.textContent = call.duration > 0 ? `${call.duration.toFixed(2)}ms` : '';
+  // ── TRACE TAB ──────────────────────────────────────────────────────────
 
-        li.appendChild(ord);
-        li.appendChild(name);
-
-        if (call.error) {
-          const err = document.createElement('span');
-          err.className = 'gli-trace-error';
-          err.textContent = enumToString(call.error);
-          li.appendChild(err);
+  _navigateToResource(res) {
+    const r = res.trackedObject || res;
+    const type = r.type;
+    const tabMap = { Texture: 'Textures', Buffer: 'Buffers', Program: 'Programs' };
+    const tabName = tabMap[type];
+    if (tabName) {
+      this.selectTab(tabName);
+      // Select the resource in the list
+      requestAnimationFrame(() => {
+        const items = this.container.querySelectorAll('.gli-res-item');
+        for (const item of items) {
+          if (item.textContent.includes(r.getName())) {
+            item.click();
+            item.scrollIntoView({ block: 'nearest' });
+            break;
+          }
         }
-
-        li.appendChild(dur);
-
-        li.addEventListener('click', () => {
-          list.querySelectorAll('.selected').forEach((e) => e.classList.remove('selected'));
-          li.classList.add('selected');
-          this.selectedCall = call;
-          this._showCallDetail(detail, call);
-          this.callSelected.fire(call);
-        });
-
-        list.appendChild(li);
-      }
-    }
-
-    wrap.appendChild(list);
-    wrap.appendChild(detail);
-    container.appendChild(wrap);
-  }
-
-  _showCallDetail(el, call) {
-    el.innerHTML = '';
-    const h = document.createElement('h3');
-    h.textContent = call.name;
-    el.appendChild(h);
-
-    const rows = [
-      ['Ordinal', call.ordinal],
-      ['Duration', `${call.duration.toFixed(3)} ms`],
-      ['Result', call.result != null ? String(call.result) : 'void'],
-    ];
-    if (call.error) rows.push(['Error', enumToString(call.error)]);
-
-    // Arguments
-    for (let i = 0; i < call.args.length; i++) {
-      rows.push([`arg${i}`, formatArgs([call.args[i]])]);
-    }
-
-    if (call.stack) {
-      rows.push(['Stack', typeof call.stack === 'string' ? call.stack : call.stack.join('\n')]);
-    }
-
-    for (const [label, value] of rows) {
-      const row = document.createElement('div');
-      row.className = 'gli-detail-row';
-      const l = document.createElement('span');
-      l.className = 'gli-detail-label';
-      l.textContent = label;
-      const v = document.createElement('span');
-      v.className = 'gli-detail-value';
-      v.textContent = String(value);
-      row.appendChild(l);
-      row.appendChild(v);
-      el.appendChild(row);
+      });
     }
   }
 
-  // ── Timeline tab ──────────────────────────────────────────────────────
-
-  _buildTimelineContent(container) {
-    if (!container) container = this._getTabContent('Timeline');
-    const wrap = document.createElement('div');
-    wrap.className = 'gli-timeline';
+  _buildTrace(container) {
+    const wrap = el('div', 'gli-trace');
+    const list = el('div', 'gli-trace-list');
+    const rightPanel = el('div', 'gli-trace-right');
 
     if (!this.currentFrame) {
-      wrap.textContent = 'No frame captured.';
+      list.textContent = 'No frame captured. Click Capture or press F12.';
+      wrap.appendChild(list);
+      wrap.appendChild(rightPanel);
       container.appendChild(wrap);
       return;
     }
 
-    const bar = document.createElement('div');
-    bar.className = 'gli-timeline-bar';
+    // Replay canvas preview in right panel
+    const previewWrap = el('div', 'gli-preview-wrap');
+    const previewLabel = el('div', 'gli-preview-label', 'Preview');
+    previewWrap.appendChild(previewLabel);
 
-    const maxDur = Math.max(...this.currentFrame.calls.map((c) => c.duration), 0.001);
+    // We'll show the replay canvas here
+    if (this._replayCanvas) {
+      const canvasClone = el('canvas', 'gli-preview-canvas');
+      canvasClone.width = 320;
+      canvasClone.height = 240;
+      this._previewCanvas = canvasClone;
+      previewWrap.appendChild(canvasClone);
+    }
+    rightPanel.appendChild(previewWrap);
+
+    // Call detail below the preview
+    const detail = el('div', 'gli-detail');
+    rightPanel.appendChild(detail);
+
+    let drawIndex = 0;
     for (const call of this.currentFrame.calls) {
-      const seg = document.createElement('div');
-      seg.className = 'gli-timeline-bar-segment';
-      if (DRAW_CALL_NAMES.has(call.name)) seg.classList.add('draw-call');
-      const pct = Math.max((call.duration / maxDur) * 100, 1);
-      seg.style.height = `${pct}%`;
-      seg.title = `${call.ordinal}: ${call.name} (${call.duration.toFixed(3)}ms)`;
-      seg.addEventListener('click', () => {
-        this.selectTab('Trace');
-        // scroll to call (best effort)
-        const items = this.container.querySelectorAll('.gli-trace-item');
-        if (items[call.ordinal]) {
-          items[call.ordinal].click();
-          items[call.ordinal].scrollIntoView({ block: 'center' });
-        }
+      const isDraw = DRAW_CALL_NAMES.has(call.name);
+      if (isDraw) drawIndex++;
+
+      const li = el('div', 'gli-trace-item');
+      if (isDraw) li.classList.add('draw');
+      if (call.isRedundant) {
+        li.classList.add('redundant');
+        if (!this._showRedundant) li.classList.add('gli-dim-redundant');
+      }
+      if (call.error) li.classList.add('error');
+
+      // Draw call indicator dot
+      if (isDraw) {
+        const dot = el('span', 'gli-draw-dot');
+        dot.title = `Draw call #${drawIndex}`;
+        li.appendChild(dot);
+      } else {
+        li.appendChild(el('span', 'gli-dot-spacer'));
+      }
+
+      // Call text with resource links
+      const callText = el('span', 'gli-t-call');
+      callText.appendChild(buildCallDOM(call, (res) => this._navigateToResource(res)));
+
+      // Return value
+      if (call.result != null) {
+        const retSpan = document.createTextNode(' = ' + formatArg(call.result));
+        callText.appendChild(retSpan);
+      }
+      li.appendChild(callText);
+
+      // Draw call action buttons (isolate)
+      if (isDraw) {
+        const actions = el('span', 'gli-t-actions');
+        const isolateBtn = el('button', 'gli-t-isolate', '\u229A');
+        isolateBtn.title = 'Isolate draw call';
+        isolateBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._isolateDrawCall(call);
+        });
+        actions.appendChild(isolateBtn);
+        li.appendChild(actions);
+      }
+
+      // Error tag
+      if (call.error) {
+        li.appendChild(el('span', 'gli-t-err', enumToString(call.error)));
+      }
+
+      li.addEventListener('click', () => {
+        list.querySelectorAll('.selected').forEach((e) => e.classList.remove('selected'));
+        li.classList.add('selected');
+        this.selectedCall = call;
+        this._callCounter.textContent = `${call.ordinal + 1} / ${this.currentFrame.calls.length}`;
+        this._showCallDetail(detail, call);
+        this.callSelected.fire(call);
+        // Preview updates via callSelected listener in HostUI
+        requestAnimationFrame(() => this._updatePreview());
       });
-      bar.appendChild(seg);
+
+      list.appendChild(li);
     }
 
-    wrap.appendChild(bar);
+    wrap.appendChild(list);
+    wrap.appendChild(rightPanel);
     container.appendChild(wrap);
   }
 
-  // ── State tab ─────────────────────────────────────────────────────────
-
-  _buildStateContent(container) {
-    if (!container) container = this._getTabContent('State');
-    if (!this.currentFrame?.initialState) {
-      container.textContent = 'No frame captured.';
-      return;
-    }
-
-    const table = document.createElement('table');
-    table.className = 'gli-state-table';
-
-    const thead = document.createElement('thead');
-    thead.innerHTML = '<tr><th>Parameter</th><th>Value</th></tr>';
-    table.appendChild(thead);
-
-    const tbody = document.createElement('tbody');
-    const params = this.currentFrame.initialState.parameters;
-    for (const [key, value] of Object.entries(params)) {
-      const tr = document.createElement('tr');
-      const tdKey = document.createElement('td');
-      tdKey.textContent = enumToString(parseInt(key));
-      const tdVal = document.createElement('td');
-      tdVal.textContent = formatStateValue(value);
-      tr.appendChild(tdKey);
-      tr.appendChild(tdVal);
-      tbody.appendChild(tr);
-    }
-    table.appendChild(tbody);
-    container.appendChild(table);
+  /** Copy the replay canvas contents to the preview canvas. */
+  _updatePreview() {
+    if (!this._previewCanvas || !this._replayCanvas) return;
+    try {
+      const ctx = this._previewCanvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, this._previewCanvas.width, this._previewCanvas.height);
+        ctx.drawImage(this._replayCanvas, 0, 0, this._previewCanvas.width, this._previewCanvas.height);
+      }
+    } catch (e) { /* cross-origin or lost context */ }
   }
 
-  // ── Resource tabs (Textures, Buffers, Programs, VAOs) ─────────────────
+  /** Set the replay canvas reference so trace preview works. */
+  setReplayCanvas(canvas) {
+    this._replayCanvas = canvas;
+  }
 
-  _buildResourceContent(typeName, container) {
-    if (!container) container = this._getTabContent(typeName + (typeName === 'VertexArrayObject' ? '' : 's'));
-    if (typeName === 'VertexArrayObject') container = this._getTabContent('VAOs');
+  _showCallDetail(container, call) {
+    container.innerHTML = '';
 
+    const h = el('h3', 'gli-detail-title', call.name);
+    container.appendChild(h);
+
+    // Info table
+    const tbl = el('div', 'gli-props');
+    tbl.appendChild(row('Ordinal', call.ordinal));
+    tbl.appendChild(row('Duration', call.duration.toFixed(3) + ' ms'));
+
+    if (call.result != null) tbl.appendChild(row('Result', formatArgs([call.result])));
+    if (call.error) tbl.appendChild(row('Error', enumToString(call.error), 'gli-err'));
+
+    for (let i = 0; i < call.args.length; i++) {
+      const a = call.args[i];
+      if (isResource(a)) {
+        const r = el('div', 'gli-row');
+        r.appendChild(el('span', 'gli-lbl', `arg${i}`));
+        const link = el('span', 'gli-res-link', resourceName(a));
+        link.addEventListener('click', () => this._navigateToResource(a));
+        r.appendChild(link);
+        tbl.appendChild(r);
+      } else {
+        tbl.appendChild(row(`arg${i}`, formatArg(a)));
+      }
+    }
+    container.appendChild(tbl);
+
+    // Stack trace
+    if (call.stack) {
+      container.appendChild(el('h4', null, 'Stack Trace'));
+      const pre = el('pre', 'gli-stack', typeof call.stack === 'string' ? call.stack : call.stack.join('\n'));
+      container.appendChild(pre);
+    }
+  }
+
+  /** Fire an isolate-draw event for HostUI to handle. */
+  _isolateDrawCall(call) {
+    if (this._onIsolateDraw) {
+      this._onIsolateDraw(call);
+      requestAnimationFrame(() => this._updatePreview());
+    }
+  }
+
+  /** Register a callback for draw call isolation. */
+  onIsolateDraw(fn) {
+    this._onIsolateDraw = fn;
+  }
+
+  // ── TIMELINE TAB ───────────────────────────────────────────────────────
+
+  _buildTimeline(container) {
     if (!this.currentFrame) {
-      container.textContent = 'No frame captured.';
+      container.appendChild(el('div', 'gli-empty', 'No frame captured.'));
       return;
     }
 
-    const wrap = document.createElement('div');
-    wrap.style.cssText = 'display:flex;flex:1;overflow:hidden;';
+    const wrap = el('div', 'gli-timeline');
 
-    const list = document.createElement('div');
-    list.className = 'gli-resource-list';
+    // Summary stats
+    const stats = el('div', 'gli-stats');
+    const calls = this.currentFrame.calls;
+    const drawCalls = calls.filter((c) => DRAW_CALL_NAMES.has(c.name));
+    const totalDur = calls.reduce((s, c) => s + c.duration, 0);
+    const redundant = calls.filter((c) => c.isRedundant).length;
 
-    const detail = document.createElement('div');
-    detail.className = 'gli-resource-detail';
+    stats.appendChild(row('Total calls', calls.length));
+    stats.appendChild(row('Draw calls', drawCalls.length));
+    stats.appendChild(row('Redundant calls', `${redundant} (${calls.length ? ((redundant / calls.length) * 100).toFixed(1) : 0}%)`));
+    stats.appendChild(row('Total CPU time', totalDur.toFixed(2) + ' ms'));
+    wrap.appendChild(stats);
 
-    // Get resources of this type from frame
+    // Bar chart
+    const chartWrap = el('div', 'gli-chart-wrap');
+    const chartLabel = el('div', 'gli-chart-label', 'Call duration (ms)');
+    chartWrap.appendChild(chartLabel);
+
+    const chart = el('div', 'gli-chart');
+    const maxDur = Math.max(...calls.map((c) => c.duration), 0.001);
+
+    for (const call of calls) {
+      const bar = el('div', 'gli-bar');
+      const isDraw = DRAW_CALL_NAMES.has(call.name);
+      if (isDraw) bar.classList.add('draw');
+      if (call.isRedundant) bar.classList.add('redundant');
+      const pct = Math.max((call.duration / maxDur) * 100, 1);
+      bar.style.height = `${pct}%`;
+      bar.title = `#${call.ordinal}: ${call.name} (${call.duration.toFixed(3)}ms)`;
+      bar.addEventListener('click', () => {
+        this.selectTab('Trace');
+        this._selectCallByOrdinal(call.ordinal);
+      });
+      chart.appendChild(bar);
+    }
+
+    chartWrap.appendChild(chart);
+    wrap.appendChild(chartWrap);
+    container.appendChild(wrap);
+  }
+
+  // ── STATE TAB ──────────────────────────────────────────────────────────
+
+  _buildState(container) {
+    if (!this.currentFrame?.initialState) {
+      container.appendChild(el('div', 'gli-empty', 'No frame captured.'));
+      return;
+    }
+
+    const wrap = el('div', 'gli-state');
+    const state = this.currentFrame.initialState;
+    const params = state.parameters || {};
+
+    // Resolve param keys to names
+    const paramsByName = {};
+    for (const [key, value] of Object.entries(params)) {
+      const name = enumToString(parseInt(key));
+      paramsByName[name] = value;
+    }
+
+    // Grouped sections
+    for (const group of STATE_GROUPS) {
+      const section = el('div', 'gli-state-group');
+      section.appendChild(el('h3', 'gli-group-title', group.name));
+
+      const tbl = el('table', 'gli-state-tbl');
+      for (const pName of group.params) {
+        if (paramsByName[pName] !== undefined) {
+          const tr = document.createElement('tr');
+          tr.appendChild(el('td', 'gli-state-key', pName));
+          tr.appendChild(el('td', 'gli-state-val', formatStateValue(paramsByName[pName], pName)));
+          tbl.appendChild(tr);
+          delete paramsByName[pName]; // Remove to track ungrouped
+        }
+      }
+      if (tbl.children.length > 0) {
+        section.appendChild(tbl);
+        wrap.appendChild(section);
+      }
+    }
+
+    // Remaining ungrouped params
+    const remaining = Object.entries(paramsByName);
+    if (remaining.length > 0) {
+      const section = el('div', 'gli-state-group');
+      section.appendChild(el('h3', 'gli-group-title', 'Other'));
+      const tbl = el('table', 'gli-state-tbl');
+      for (const [name, value] of remaining) {
+        const tr = document.createElement('tr');
+        tr.appendChild(el('td', 'gli-state-key', name));
+        tr.appendChild(el('td', 'gli-state-val', formatStateValue(value, name)));
+        tbl.appendChild(tr);
+      }
+      section.appendChild(tbl);
+      wrap.appendChild(section);
+    }
+
+    // Vertex attribs
+    if (state.attribs?.length) {
+      const section = el('div', 'gli-state-group');
+      section.appendChild(el('h3', 'gli-group-title', 'Vertex Attributes'));
+      const tbl = el('table', 'gli-state-tbl');
+      const hdr = document.createElement('tr');
+      for (const h of ['#', 'Enabled', 'Size', 'Type', 'Stride', 'Normalized', 'Divisor']) {
+        hdr.appendChild(el('th', null, h));
+      }
+      tbl.appendChild(hdr);
+      for (let i = 0; i < state.attribs.length; i++) {
+        const a = state.attribs[i];
+        const tr = document.createElement('tr');
+        if (!a.enabled) tr.classList.add('gli-dim');
+        tr.appendChild(el('td', null, String(i)));
+        tr.appendChild(el('td', null, a.enabled ? 'Yes' : 'No'));
+        tr.appendChild(el('td', null, String(a.size)));
+        tr.appendChild(el('td', null, enumToString(a.type)));
+        tr.appendChild(el('td', null, String(a.stride)));
+        tr.appendChild(el('td', null, a.normalized ? 'Yes' : 'No'));
+        tr.appendChild(el('td', null, String(a.divisor || 0)));
+        tbl.appendChild(tr);
+      }
+      section.appendChild(tbl);
+      wrap.appendChild(section);
+    }
+
+    // Texture bindings
+    if (state.textureBindings?.length) {
+      const section = el('div', 'gli-state-group');
+      section.appendChild(el('h3', 'gli-group-title', 'Texture Units'));
+      const tbl = el('table', 'gli-state-tbl');
+      const hdr = document.createElement('tr');
+      for (const h of ['Unit', 'TEXTURE_2D', 'CUBE_MAP']) hdr.appendChild(el('th', null, h));
+      tbl.appendChild(hdr);
+      for (const b of state.textureBindings) {
+        if (!b.texture2D && !b.textureCubeMap) continue;
+        const tr = document.createElement('tr');
+        tr.appendChild(el('td', null, enumToString(b.unit)));
+        tr.appendChild(el('td', null, b.texture2D ? formatStateValue(b.texture2D) : '-'));
+        tr.appendChild(el('td', null, b.textureCubeMap ? formatStateValue(b.textureCubeMap) : '-'));
+        tbl.appendChild(tr);
+      }
+      section.appendChild(tbl);
+      wrap.appendChild(section);
+    }
+
+    container.appendChild(wrap);
+  }
+
+  // ── TEXTURES TAB ───────────────────────────────────────────────────────
+
+  _buildTextures(container) {
+    this._buildResourceTab(container, 'Texture', (detail, resource, version) => {
+      const p = version.parameters || {};
+
+      // Large preview
+      const preview = this._renderTexturePreview(resource);
+      if (preview) {
+        const previewWrap = el('div', 'gli-tex-preview-wrap');
+        previewWrap.appendChild(preview);
+        detail.appendChild(previewWrap);
+      }
+
+      // Parameters
+      detail.appendChild(el('h3', null, 'Parameters'));
+      const props = el('div', 'gli-props');
+      if (p.width && p.height) props.appendChild(row('Size', `${p.width} x ${p.height}`));
+      if (p.internalFormat != null) props.appendChild(row('Internal Format', enumToString(p.internalFormat)));
+      if (p.format != null) props.appendChild(row('Format', enumToString(p.format)));
+      if (p.type != null) props.appendChild(row('Type', enumToString(p.type)));
+      if (p.target != null) props.appendChild(row('Target', enumToString(p.target)));
+      if (p.minFilter != null) props.appendChild(row('MIN_FILTER', enumToString(p.minFilter)));
+      if (p.magFilter != null) props.appendChild(row('MAG_FILTER', enumToString(p.magFilter)));
+      if (p.wrapS != null) props.appendChild(row('WRAP_S', enumToString(p.wrapS)));
+      if (p.wrapT != null) props.appendChild(row('WRAP_T', enumToString(p.wrapT)));
+      detail.appendChild(props);
+
+      // History
+      if (version.calls?.length) {
+        detail.appendChild(el('h3', null, 'History'));
+        const hist = el('div', 'gli-history');
+        for (const c of version.calls) {
+          const line = el('div', 'gli-hist-call', `${c.name}(${formatArgs(c.args)})`);
+          hist.appendChild(line);
+        }
+        detail.appendChild(hist);
+      }
+
+      // Usage in frame
+      this._buildUsageSection(detail, resource);
+    });
+  }
+
+  _renderTexturePreview(resource) {
+    if (!this._context) return null;
+    const rawgl = this._context.rawgl;
+    const texTarget = resource.target;
+    if (!texTarget) return null;
+
+    try {
+      const p = resource.currentVersion?.parameters || {};
+      const w = p.width || 64;
+      const h = p.height || 64;
+      if (w <= 0 || h <= 0) return null;
+
+      // Create a small canvas and draw the texture onto it
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(w, 512);
+      canvas.height = Math.min(h, 512);
+      canvas.className = 'gli-tex-canvas';
+
+      const tmpCanvas = document.createElement('canvas');
+      tmpCanvas.width = canvas.width;
+      tmpCanvas.height = canvas.height;
+      const gl = tmpCanvas.getContext('webgl2') || tmpCanvas.getContext('webgl');
+      if (!gl) return null;
+
+      // Create blit shader
+      const vs = gl.createShader(gl.VERTEX_SHADER);
+      gl.shaderSource(vs, 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0,1);}');
+      gl.compileShader(vs);
+      const fs = gl.createShader(gl.FRAGMENT_SHADER);
+      gl.shaderSource(fs, 'precision mediump float;varying vec2 v;uniform sampler2D t;void main(){gl_FragColor=texture2D(t,v);}');
+      gl.compileShader(fs);
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+
+      // Read pixels from the original texture via rawgl
+      const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+      const tmpFBO = rawgl.createFramebuffer();
+      rawgl.bindFramebuffer(rawgl.FRAMEBUFFER, tmpFBO);
+      rawgl.framebufferTexture2D(rawgl.FRAMEBUFFER, rawgl.COLOR_ATTACHMENT0, rawgl.TEXTURE_2D, texTarget, 0);
+      const status = rawgl.checkFramebufferStatus(rawgl.FRAMEBUFFER);
+      if (status === rawgl.FRAMEBUFFER_COMPLETE) {
+        rawgl.readPixels(0, 0, canvas.width, canvas.height, rawgl.RGBA, rawgl.UNSIGNED_BYTE, pixels);
+      }
+      rawgl.bindFramebuffer(rawgl.FRAMEBUFFER, null);
+      rawgl.deleteFramebuffer(tmpFBO);
+
+      if (status !== rawgl.FRAMEBUFFER_COMPLETE) return null;
+
+      // Upload those pixels to the preview texture
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+      // Draw
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'p');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      // Flip Y since readPixels gives bottom-up
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      // Copy to visible canvas
+      const ctx2d = canvas.getContext('2d');
+      ctx2d.translate(0, canvas.height);
+      ctx2d.scale(1, -1);
+      ctx2d.drawImage(tmpCanvas, 0, 0);
+
+      // Cleanup
+      gl.deleteTexture(tex);
+      gl.deleteBuffer(buf);
+      gl.deleteProgram(prog);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      const glExt = gl.getExtension('WEBGL_lose_context');
+      if (glExt) glExt.loseContext();
+
+      return canvas;
+    } catch (e) {
+      console.warn('[gli] Texture preview failed:', e);
+      return null;
+    }
+  }
+
+  // ── BUFFERS TAB ────────────────────────────────────────────────────────
+
+  _buildBuffers(container) {
+    this._buildResourceTab(container, 'Buffer', (detail, resource, version) => {
+      const p = version.parameters || {};
+
+      detail.appendChild(el('h3', null, 'Parameters'));
+      const props = el('div', 'gli-props');
+      props.appendChild(row('Target', p.target ? enumToString(p.target) : 'unknown'));
+      props.appendChild(row('Usage', p.usage ? enumToString(p.usage) : 'unknown'));
+      props.appendChild(row('Size', formatBytes(p.byteLength || 0)));
+      detail.appendChild(props);
+
+      // Buffer contents
+      if (p.data && p.data.byteLength > 0) {
+        detail.appendChild(el('h3', null, 'Contents'));
+
+        // Toggle between float and hex views
+        const viewToggle = el('div', 'gli-view-toggle');
+        const floatBtn = el('button', 'gli-tbtn active', 'Float32');
+        const hexBtn = el('button', 'gli-tbtn', 'Hex');
+        const dataContainer = el('div', 'gli-buf-data');
+
+        const showFloat = () => {
+          floatBtn.classList.add('active');
+          hexBtn.classList.remove('active');
+          dataContainer.innerHTML = '';
+          const floats = new Float32Array(p.data.buffer, p.data.byteOffset, Math.floor(p.data.byteLength / 4));
+          const tbl = el('table', 'gli-data-tbl');
+          const stride = 4; // Show 4 floats per row
+          for (let i = 0; i < Math.min(floats.length, 256); i += stride) {
+            const tr = document.createElement('tr');
+            tr.appendChild(el('td', 'gli-data-idx', String(i)));
+            for (let j = 0; j < stride && i + j < floats.length; j++) {
+              tr.appendChild(el('td', 'gli-data-val', floats[i + j].toFixed(4)));
+            }
+            tbl.appendChild(tr);
+          }
+          if (floats.length > 256) {
+            tbl.appendChild(row('', `... ${floats.length - 256} more values`));
+          }
+          dataContainer.appendChild(tbl);
+        };
+
+        const showHex = () => {
+          hexBtn.classList.add('active');
+          floatBtn.classList.remove('active');
+          dataContainer.innerHTML = '';
+          const bytes = p.data;
+          const pre = el('pre', 'gli-hex');
+          let hex = '';
+          const limit = Math.min(bytes.length, 512);
+          for (let i = 0; i < limit; i += 16) {
+            let line = i.toString(16).padStart(6, '0') + '  ';
+            for (let j = 0; j < 16 && i + j < limit; j++) {
+              line += bytes[i + j].toString(16).padStart(2, '0') + ' ';
+            }
+            hex += line + '\n';
+          }
+          if (bytes.length > 512) hex += `... ${bytes.length - 512} more bytes\n`;
+          pre.textContent = hex;
+          dataContainer.appendChild(pre);
+        };
+
+        floatBtn.addEventListener('click', showFloat);
+        hexBtn.addEventListener('click', showHex);
+        viewToggle.appendChild(floatBtn);
+        viewToggle.appendChild(hexBtn);
+        detail.appendChild(viewToggle);
+        detail.appendChild(dataContainer);
+        showFloat();
+      }
+
+      // History
+      if (version.calls?.length) {
+        detail.appendChild(el('h3', null, 'History'));
+        const hist = el('div', 'gli-history');
+        for (const c of version.calls) {
+          hist.appendChild(el('div', 'gli-hist-call', `${c.name}(${formatArgs(c.args)})`));
+        }
+        detail.appendChild(hist);
+      }
+
+      this._buildUsageSection(detail, resource);
+    });
+  }
+
+  // ── PROGRAMS TAB ───────────────────────────────────────────────────────
+
+  _buildPrograms(container) {
+    this._buildResourceTab(container, 'Program', (detail, resource, version) => {
+      const p = version.parameters || {};
+
+      detail.appendChild(el('h3', null, 'Info'));
+      const props = el('div', 'gli-props');
+      props.appendChild(row('Linked', p.linked ? 'Yes' : 'No'));
+      detail.appendChild(props);
+
+      // Attributes
+      if (resource.attribInfos?.length) {
+        detail.appendChild(el('h3', null, 'Attributes'));
+        const tbl = el('table', 'gli-attr-tbl');
+        const hdr = document.createElement('tr');
+        for (const h of ['Location', 'Name', 'Type', 'Size']) hdr.appendChild(el('th', null, h));
+        tbl.appendChild(hdr);
+        for (const a of resource.attribInfos) {
+          const tr = document.createElement('tr');
+          tr.appendChild(el('td', null, String(a.loc)));
+          tr.appendChild(el('td', 'gli-name', a.name));
+          tr.appendChild(el('td', null, enumToString(a.type)));
+          tr.appendChild(el('td', null, String(a.size)));
+          tbl.appendChild(tr);
+        }
+        detail.appendChild(tbl);
+      }
+
+      // Uniforms
+      if (resource.uniformInfos?.length) {
+        detail.appendChild(el('h3', null, 'Uniforms'));
+        const tbl = el('table', 'gli-attr-tbl');
+        const hdr = document.createElement('tr');
+        for (const h of ['Name', 'Type', 'Size']) hdr.appendChild(el('th', null, h));
+        tbl.appendChild(hdr);
+        for (const u of resource.uniformInfos) {
+          const tr = document.createElement('tr');
+          tr.appendChild(el('td', 'gli-name', u.name));
+          tr.appendChild(el('td', null, enumToString(u.type)));
+          tr.appendChild(el('td', null, String(u.size)));
+          tbl.appendChild(tr);
+        }
+        detail.appendChild(tbl);
+      }
+
+      // Vertex shader source
+      const vShader = p.vertexShader;
+      if (vShader) {
+        const src = vShader.currentVersion?.parameters?.source;
+        if (src) {
+          detail.appendChild(el('h3', null, 'Vertex Shader'));
+          const pre = el('pre', 'gli-shader-src');
+          pre.innerHTML = highlightGLSL(src);
+          detail.appendChild(pre);
+        }
+      }
+
+      // Fragment shader source
+      const fShader = p.fragmentShader;
+      if (fShader) {
+        const src = fShader.currentVersion?.parameters?.source;
+        if (src) {
+          detail.appendChild(el('h3', null, 'Fragment Shader'));
+          const pre = el('pre', 'gli-shader-src');
+          pre.innerHTML = highlightGLSL(src);
+          detail.appendChild(pre);
+        }
+      }
+
+      this._buildUsageSection(detail, resource);
+    });
+  }
+
+  // ── Generic resource tab builder ───────────────────────────────────────
+
+  _buildResourceTab(container, typeName, buildDetail) {
+    const wrap = el('div', 'gli-res-wrap');
+    const list = el('div', 'gli-res-list');
+    const detail = el('div', 'gli-res-detail');
+
+    if (!this.currentFrame) {
+      list.appendChild(el('div', 'gli-empty', 'No frame captured.'));
+      wrap.appendChild(list);
+      wrap.appendChild(detail);
+      container.appendChild(wrap);
+      return;
+    }
+
     const resources = this.currentFrame.resourceVersions
       .filter((rv) => rv.resource.type === typeName && rv.resource.status === 0)
       .map((rv) => ({ resource: rv.resource, version: rv.value }));
 
+    if (resources.length === 0) {
+      list.appendChild(el('div', 'gli-empty', `No ${typeName}s`));
+    }
+
     for (const { resource, version } of resources) {
-      const item = document.createElement('div');
-      item.className = 'gli-resource-item';
-      item.textContent = resource.getName();
+      const item = el('div', 'gli-res-item');
+
+      const nameEl = el('span', 'gli-res-name', resource.getName());
+      item.appendChild(nameEl);
+
+      // Subtitle with extra info
+      const p = version.parameters || {};
+      let subtitle = '';
+      if (typeName === 'Texture' && p.width && p.height) {
+        subtitle = `${p.width} x ${p.height}`;
+      } else if (typeName === 'Buffer' && p.byteLength) {
+        subtitle = formatBytes(p.byteLength);
+      } else if (typeName === 'Program') {
+        subtitle = p.linked ? 'Linked' : 'Not linked';
+      }
+      if (subtitle) {
+        item.appendChild(el('span', 'gli-res-sub', subtitle));
+      }
+
+      // Texture thumbnail
+      if (typeName === 'Texture') {
+        const thumb = this._renderTexturePreview(resource);
+        if (thumb) {
+          thumb.classList.add('gli-thumb');
+          item.insertBefore(thumb, nameEl);
+        }
+      }
+
       item.addEventListener('click', () => {
         list.querySelectorAll('.selected').forEach((e) => e.classList.remove('selected'));
         item.classList.add('selected');
-        this._showResourceDetail(detail, resource, version, typeName);
+        detail.innerHTML = '';
+        detail.appendChild(el('h2', 'gli-res-title', `${resource.getName()} — ${typeName}`));
+        buildDetail(detail, resource, version);
       });
-      list.appendChild(item);
-    }
 
-    if (resources.length === 0) {
-      list.textContent = `No ${typeName}s`;
+      list.appendChild(item);
     }
 
     wrap.appendChild(list);
@@ -385,95 +1189,35 @@ export class InspectorWindow {
     container.appendChild(wrap);
   }
 
-  _showResourceDetail(el, resource, version, typeName) {
-    el.innerHTML = '';
-    const h = document.createElement('h3');
-    h.textContent = `${resource.getName()} (${typeName})`;
-    el.appendChild(h);
+  // ── Usage in frame ─────────────────────────────────────────────────────
 
-    const params = version.parameters || {};
-    for (const [key, value] of Object.entries(params)) {
-      const row = document.createElement('div');
-      row.className = 'gli-detail-row';
-      const l = document.createElement('span');
-      l.className = 'gli-detail-label';
-      l.textContent = key;
-      const v = document.createElement('span');
-      v.className = 'gli-detail-value';
-      v.textContent = formatStateValue(value);
-      row.appendChild(l);
-      row.appendChild(v);
-      el.appendChild(row);
-    }
+  _buildUsageSection(container, resource) {
+    if (!this.currentFrame) return;
 
-    // Shader source
-    if (typeName === 'Shader' && params.source) {
-      const pre = document.createElement('pre');
-      pre.className = 'gli-shader-source';
-      pre.textContent = params.source;
-      el.appendChild(pre);
-    }
-
-    // Program info
-    if (typeName === 'Program') {
-      if (resource.attribInfos?.length) {
-        const h2 = document.createElement('h3');
-        h2.textContent = 'Attributes';
-        el.appendChild(h2);
-        for (const a of resource.attribInfos) {
-          const row = document.createElement('div');
-          row.className = 'gli-detail-row';
-          row.innerHTML = `<span class="gli-detail-label">loc ${a.loc}</span><span class="gli-detail-value">${a.name} (${enumToString(a.type)}, size ${a.size})</span>`;
-          el.appendChild(row);
-        }
-      }
-      if (resource.uniformInfos?.length) {
-        const h2 = document.createElement('h3');
-        h2.textContent = 'Uniforms';
-        el.appendChild(h2);
-        for (const u of resource.uniformInfos) {
-          const row = document.createElement('div');
-          row.className = 'gli-detail-row';
-          row.innerHTML = `<span class="gli-detail-label">${u.name}</span><span class="gli-detail-value">${enumToString(u.type)}, size ${u.size}</span>`;
-          el.appendChild(row);
+    const usages = [];
+    for (const call of this.currentFrame.calls) {
+      for (let i = 0; i < call.args.length; i++) {
+        const arg = call.args[i];
+        if (arg === resource.target || arg?.trackedObject === resource) {
+          usages.push(call);
+          break;
         }
       }
     }
 
-    // Texture preview
-    if (typeName === 'Texture' && version.calls.length > 0) {
-      const info = document.createElement('div');
-      info.className = 'gli-detail-row';
-      info.innerHTML = `<span class="gli-detail-label">Size</span><span class="gli-detail-value">${params.width} x ${params.height}</span>`;
-      el.appendChild(info);
+    if (usages.length === 0) return;
+
+    container.appendChild(el('h3', null, `Usage in Frame ${this.currentFrame.frameNumber}`));
+    const hist = el('div', 'gli-history');
+    for (const c of usages) {
+      const line = el('div', 'gli-hist-call gli-clickable');
+      line.textContent = `${c.ordinal}: ${c.name}(${formatArgs(c.args)})`;
+      line.addEventListener('click', () => {
+        this.selectTab('Trace');
+        this._selectCallByOrdinal(c.ordinal);
+      });
+      hist.appendChild(line);
     }
-
-    // Buffer info
-    if (typeName === 'Buffer') {
-      const info = document.createElement('div');
-      info.className = 'gli-detail-row';
-      info.innerHTML = `<span class="gli-detail-label">Size</span><span class="gli-detail-value">${params.byteLength} bytes</span>`;
-      el.appendChild(info);
-    }
+    container.appendChild(hist);
   }
-
-  _getTabContent(name) {
-    const t = this._tabs.find((t) => t.name === name);
-    return t ? t.content : null;
-  }
-}
-
-function formatStateValue(value) {
-  if (value == null) return 'null';
-  if (typeof value === 'boolean') return String(value);
-  if (typeof value === 'number') {
-    if (value > 0x0fff && Number.isInteger(value)) return enumToString(value);
-    return String(value);
-  }
-  if (ArrayBuffer.isView(value) || Array.isArray(value)) {
-    return `[${Array.from(value).map((v) => (typeof v === 'number' ? v.toFixed(4) : String(v))).join(', ')}]`;
-  }
-  if (value?.trackedObject) return value.trackedObject.getName();
-  if (value?.constructor?.name?.startsWith('WebGL')) return value.constructor.name;
-  return String(value);
 }

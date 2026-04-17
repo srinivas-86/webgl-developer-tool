@@ -658,4 +658,11 @@ export function enumToString(value) {
   return _nameByValue.get(value) ?? `0x${value.toString(16).toUpperCase()}`;
 }
 
+/**
+ * Check if a numeric value corresponds to a known GL enum.
+ */
+export function isKnownEnum(value) {
+  return _nameByValue.has(value);
+}
+
 export default GL;

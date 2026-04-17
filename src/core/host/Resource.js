@@ -39,7 +39,10 @@ export class Resource {
   }
 
   getName() {
-    return this.target?.displayName || this.defaultName;
+    if (this.target?.displayName) return this.target.displayName;
+    // Use type-prefixed name like "[Texture 3]" if type is set
+    if (this.type) return `[${this.type} ${this.id}]`;
+    return this.defaultName;
   }
 
   setName(name) {
