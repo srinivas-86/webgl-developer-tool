@@ -373,6 +373,8 @@ export class InspectorWindow {
     this._addToolbarBtn(dockGroup, '\u2B07', 'Dock bottom', () => this.setDock('bottom'));
     this._addToolbarBtn(dockGroup, '\u2B95', 'Dock right', () => this.setDock('right'));
     this._addToolbarBtn(dockGroup, '\u2750', 'Detach', () => this.setDock('float'));
+    this._addToolbarBtn(dockGroup, '\u26F6', 'Maximize (fill viewport)', () => this.setDock('max'));
+    this._addToolbarBtn(dockGroup, '\u29C9', 'Open in new window', () => this._popOutWindow());
     toolbar.appendChild(dockGroup);
 
     root.appendChild(toolbar);
@@ -405,9 +407,9 @@ export class InspectorWindow {
     this.setDock(savedDock || 'bottom');
   }
 
-  /** Set dock position: 'left', 'top', 'bottom', 'right', or 'float'. */
+  /** Set dock position: 'left', 'top', 'bottom', 'right', 'float', or 'max'. */
   setDock(pos) {
-    const valid = ['left', 'top', 'bottom', 'right', 'float'];
+    const valid = ['left', 'top', 'bottom', 'right', 'float', 'max'];
     if (!valid.includes(pos)) pos = 'bottom';
     this._dockPos = pos;
     this.container.dataset.dock = pos;
@@ -422,6 +424,68 @@ export class InspectorWindow {
       this.container.style.left = '60px';
     }
     try { localStorage.setItem('gli-dock', pos); } catch {}
+  }
+
+  /**
+   * Open the inspector in a new browser window. Moves the inspector DOM
+   * into the popup's document so all state and event listeners are
+   * preserved; keeps a handle to restore on close.
+   */
+  _popOutWindow() {
+    if (this._popup && !this._popup.closed) {
+      this._popup.focus();
+      return;
+    }
+    const w = window.open('', 'gli-inspector', 'width=1280,height=900');
+    if (!w) {
+      alert('Pop-up blocked. Allow pop-ups for this site and try again.');
+      return;
+    }
+    this._popup = w;
+
+    // Build document
+    w.document.title = 'WebGL Inspector';
+    const head = w.document.head;
+    // Copy all stylesheets from the parent page so the inspector looks the same.
+    for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+      const clone = w.document.createElement('link');
+      clone.rel = 'stylesheet';
+      clone.href = link.href;
+      head.appendChild(clone);
+    }
+    for (const style of document.querySelectorAll('style')) {
+      const clone = w.document.createElement('style');
+      clone.textContent = style.textContent;
+      head.appendChild(clone);
+    }
+    // Minimal body styling
+    const bodyStyle = w.document.createElement('style');
+    bodyStyle.textContent = `
+      html, body { margin: 0; padding: 0; height: 100%; background: #1e1e2e; overflow: hidden; }
+      .gli-window { position: static !important; top: auto !important; left: auto !important; right: auto !important; bottom: auto !important; width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important; border: none !important; box-shadow: none !important; }
+      .gli-window .gli-resize-handle { display: none !important; }
+      .gli-dock-group { display: none !important; }
+    `;
+    head.appendChild(bodyStyle);
+
+    // Move the inspector DOM into the popup
+    const parent = this.container.parentNode;
+    const placeholder = document.createComment('gli-inspector-popped-out');
+    parent.replaceChild(placeholder, this.container);
+    w.document.body.appendChild(this.container);
+
+    // Restore on close
+    w.addEventListener('beforeunload', () => {
+      try {
+        parent.replaceChild(this.container, placeholder);
+        this.setDock(this._dockPos || 'bottom');
+      } catch {}
+      this._popup = null;
+    });
+
+    // Make sure it's visible in the popup
+    this.container.classList.remove('gli-hidden');
+    this.visible = true;
   }
 
   _addToolbarBtn(parent, icon, title, onClick) {

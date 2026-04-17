@@ -84,6 +84,11 @@
   border: 2px solid var(--gli-accent);
   border-radius: 6px;
 }
+.gli-window[data-dock="max"] {
+  top: 0; left: 0; right: 0; bottom: 0;
+  width: 100vw; height: 100vh;
+  border: none;
+}
 .gli-window[data-dock="float"] .gli-toolbar {
   cursor: move;
 }
