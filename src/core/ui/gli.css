@@ -523,9 +523,53 @@
   padding: 6px;
   border-radius: 3px;
   overflow: auto;
-  max-height: 150px;
-  white-space: pre-wrap;
+  max-height: 250px;
   margin: 0;
+}
+.gli-stack-row {
+  display: flex;
+  gap: 6px;
+  padding: 1px 0;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.gli-stack-idx {
+  color: var(--gli-text-dim);
+  min-width: 16px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.gli-stack-fn {
+  color: var(--gli-accent2);
+  min-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gli-stack-loc {
+  color: var(--gli-link);
+  text-decoration: none;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gli-stack-loc:hover { text-decoration: underline; }
+.gli-stack-raw {
+  color: var(--gli-text-dim);
+  white-space: pre-wrap;
+}
+.gli-stack-toggle {
+  color: var(--gli-text-dim);
+  font-size: 10px;
+  cursor: pointer;
+  padding: 4px 0 2px;
+  user-select: none;
+}
+.gli-stack-toggle:hover { color: var(--gli-text); }
+.gli-stack-internal {
+  opacity: 0.7;
+  padding-left: 4px;
+  border-left: 1px dashed var(--gli-border);
+  margin-left: 4px;
 }
 
 /* ── Empty state ─────────────────────────────────────────────────────── */

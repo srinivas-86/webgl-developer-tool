@@ -343,6 +343,23 @@ export class InspectorWindow {
     redundantToggle.appendChild(this._redundantCountEl);
     toolbar.appendChild(redundantToggle);
 
+    // Capture-stacks toggle — records a call stack for every GL call in
+    // the next captured frame. Off by default because it ~2x's capture time.
+    const stackToggle = el('label', 'gli-toggle');
+    const stackChk = document.createElement('input');
+    stackChk.type = 'checkbox';
+    stackChk.checked = false;
+    stackChk.addEventListener('change', () => {
+      // Lazy import to avoid circular deps at module load time.
+      import('../shared/Settings.js').then(({ Settings }) => {
+        Settings.collectStackTraces = stackChk.checked;
+      });
+    });
+    stackToggle.title = 'Capture a JS stack for every GL call (slower). On next capture.';
+    stackToggle.appendChild(stackChk);
+    stackToggle.appendChild(document.createTextNode(' Stacks'));
+    toolbar.appendChild(stackToggle);
+
     this._callCounter = el('span', 'gli-call-counter');
     toolbar.appendChild(this._callCounter);
 
@@ -880,8 +897,97 @@ export class InspectorWindow {
     // Stack trace
     if (call.stack) {
       container.appendChild(el('h4', null, 'Stack Trace'));
-      const pre = el('pre', 'gli-stack', typeof call.stack === 'string' ? call.stack : call.stack.join('\n'));
-      container.appendChild(pre);
+      const stackStr = typeof call.stack === 'string' ? call.stack : call.stack.join('\n');
+      container.appendChild(this._buildStackView(stackStr));
+    }
+  }
+
+  /**
+   * Build a formatted stack-trace view with clickable source links and
+   * inspector-internal frames collapsed by default.
+   */
+  _buildStackView(stackStr) {
+    const pre = el('div', 'gli-stack');
+    const lines = stackStr.split('\n').map((s) => s.trim()).filter(Boolean);
+
+    // Drop the leading "Error" header that V8 includes.
+    if (lines[0] === 'Error' || lines[0].startsWith('Error:')) lines.shift();
+
+    // Regex matches either:
+    //   at fnName (url:line:col)      — V8
+    //   at url:line:col                — V8 anonymous
+    //   fnName@url:line:col            — SpiderMonkey / WebKit
+    //   url:line:col                   — bare
+    const frameRE = /^(?:at\s+)?(?:(?<fn>[^()@]+?)\s*[@(])?(?<url>(?:https?|file|blob|webpack):\/\/[^\s)]+?|[^\s)]+?):(?<line>\d+):(?<col>\d+)\)?$/;
+
+    const INTERNAL_RE = /\/src\/core\/(host|replay|shared|ui)\/|\/gli\.js|\/embed\.js|wrapFunction/;
+
+    const userFrames = [];
+    const internalFrames = [];
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i];
+      const m = raw.match(frameRE);
+      const frame = m
+        ? { fn: (m.groups.fn || '(anonymous)').trim(), url: m.groups.url, line: m.groups.line, col: m.groups.col, raw }
+        : { raw, unparsed: true };
+      if (frame.url && INTERNAL_RE.test(frame.url)) internalFrames.push(frame);
+      else userFrames.push(frame);
+    }
+
+    const render = (frames, parent) => {
+      frames.forEach((f, idx) => {
+        const row = el('div', 'gli-stack-row');
+        row.appendChild(el('span', 'gli-stack-idx', String(idx)));
+        if (f.unparsed) {
+          row.appendChild(el('span', 'gli-stack-raw', f.raw));
+        } else {
+          row.appendChild(el('span', 'gli-stack-fn', f.fn));
+          const loc = el('a', 'gli-stack-loc');
+          loc.href = f.url + ':' + f.line + ':' + f.col;
+          loc.target = '_blank';
+          loc.rel = 'noopener';
+          loc.textContent = this._shortUrl(f.url) + ':' + f.line + ':' + f.col;
+          loc.title = f.url + ':' + f.line + ':' + f.col + ' (opens in new tab)';
+          row.appendChild(loc);
+        }
+        parent.appendChild(row);
+      });
+    };
+
+    if (userFrames.length) {
+      render(userFrames, pre);
+    }
+
+    if (internalFrames.length) {
+      const toggle = el('div', 'gli-stack-toggle', `▸ ${internalFrames.length} internal frame${internalFrames.length === 1 ? '' : 's'}`);
+      const internalBlock = el('div', 'gli-stack-internal');
+      internalBlock.style.display = 'none';
+      render(internalFrames, internalBlock);
+      toggle.addEventListener('click', () => {
+        const hidden = internalBlock.style.display === 'none';
+        internalBlock.style.display = hidden ? '' : 'none';
+        toggle.textContent = `${hidden ? '▾' : '▸'} ${internalFrames.length} internal frame${internalFrames.length === 1 ? '' : 's'}`;
+      });
+      pre.appendChild(toggle);
+      pre.appendChild(internalBlock);
+    }
+
+    if (!userFrames.length && !internalFrames.length) {
+      // Fall back to raw text if nothing parsed
+      pre.textContent = stackStr;
+    }
+
+    return pre;
+  }
+
+  _shortUrl(url) {
+    // Show just the filename + immediate parent dir for readability.
+    try {
+      const u = new URL(url);
+      const parts = u.pathname.split('/').filter(Boolean);
+      return parts.length <= 2 ? u.pathname : '…/' + parts.slice(-2).join('/');
+    } catch {
+      return url;
     }
   }
 
