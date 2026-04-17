@@ -175,6 +175,14 @@
   user-select: none;
 }
 .gli-toggle input { cursor: pointer; }
+.gli-redundant-count {
+  color: #FFFFD1;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255,255,209,0.12);
+}
 .gli-call-counter {
   color: var(--gli-text-dim);
   font-size: 11px;
@@ -305,10 +313,28 @@
   border-left-color: var(--gli-selected-border);
 }
 .gli-trace-item.redundant {
-  background: rgba(255,255,209,0.08);
+  /* Strong yellow tint like the original WebGL-Inspector's #FFFFD1 highlight,
+     adapted for the dark theme (opaque yellow with dark text). */
+  background: #FFFFD1;
+  color: #333;
+}
+.gli-trace-item.redundant .gli-t-fn {
+  color: #5a4a00;
+}
+.gli-trace-item.redundant .gli-res-link {
+  color: #1a4a9a;
+}
+.gli-trace-item.redundant.selected {
+  background: #ffe98a;
+  border-left-color: var(--gli-selected-border);
 }
 .gli-trace-item.error {
-  background: rgba(255,143,143,0.15);
+  background: #FF8F8F;
+  color: #3a0000;
+}
+.gli-trace-item.error .gli-t-fn {
+  color: #7a0000;
+  font-weight: bold;
 }
 .gli-dim-redundant {
   opacity: 0.35;

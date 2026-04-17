@@ -327,7 +327,7 @@ export class InspectorWindow {
     this._addToolbarBtn(btnGroup, '\u23ED', 'Run to end (F9)', () => this._stepTo(-1));
     toolbar.appendChild(btnGroup);
 
-    // Redundant call toggle
+    // Redundant call toggle with live count
     const redundantToggle = el('label', 'gli-toggle');
     const chk = document.createElement('input');
     chk.type = 'checkbox';
@@ -337,8 +337,10 @@ export class InspectorWindow {
       this._refreshActiveTab();
     });
     this._showRedundant = true;
+    this._redundantCountEl = el('span', 'gli-redundant-count', '');
     redundantToggle.appendChild(chk);
-    redundantToggle.appendChild(document.createTextNode(' Redundant'));
+    redundantToggle.appendChild(document.createTextNode(' Redundant '));
+    redundantToggle.appendChild(this._redundantCountEl);
     toolbar.appendChild(redundantToggle);
 
     this._callCounter = el('span', 'gli-call-counter');
@@ -507,7 +509,23 @@ export class InspectorWindow {
     this._frameInfo.textContent = `${frame.calls.length} calls`;
     this._callCounter.textContent = '';
     this.frameSelected.fire(frame);
+    // Redundancy is computed asynchronously by the controller's openFrame
+    // (stepCompleted fires after analysis). Update count now and again after.
+    this._updateRedundantCount();
+    requestAnimationFrame(() => {
+      this._updateRedundantCount();
+      this._refreshActiveTab();
+    });
     this._refreshActiveTab();
+  }
+
+  _updateRedundantCount() {
+    if (!this._redundantCountEl) return;
+    const f = this.currentFrame;
+    if (!f || !f.calls.length) { this._redundantCountEl.textContent = ''; return; }
+    const r = f.calls.filter((c) => c.isRedundant).length;
+    const pct = ((r / f.calls.length) * 100).toFixed(0);
+    this._redundantCountEl.textContent = `(${r}/${f.calls.length} · ${pct}%)`;
   }
 
   _refreshActiveTab() {
