@@ -692,6 +692,17 @@ export class InspectorWindow {
     const detail = el('div', 'gli-detail');
     rightPanel.appendChild(detail);
 
+    // Pre-compute redundant call patterns: how many times each redundant
+    // (name + args-signature) pattern repeats in the frame. Shown as a
+    // "×N" badge next to each redundant call so users can spot the worst
+    // offenders at a glance.
+    const redundantPatternCount = new Map();
+    for (const c of this.currentFrame.calls) {
+      if (!c.isRedundant) continue;
+      const sig = c.name + '(' + formatArgs(c.args) + ')';
+      redundantPatternCount.set(sig, (redundantPatternCount.get(sig) || 0) + 1);
+    }
+
     let drawIndex = 0;
     for (const call of this.currentFrame.calls) {
       const isDraw = DRAW_CALL_NAMES.has(call.name);
@@ -724,6 +735,17 @@ export class InspectorWindow {
         callText.appendChild(retSpan);
       }
       li.appendChild(callText);
+
+      // Redundant-pattern count badge (only when Redundant toggle is on)
+      if (call.isRedundant && this._showRedundant) {
+        const sig = call.name + '(' + formatArgs(call.args) + ')';
+        const n = redundantPatternCount.get(sig) || 1;
+        if (n > 1) {
+          const badge = el('span', 'gli-redundant-badge', `\u00D7${n}`);
+          badge.title = `This same redundant call repeats ${n} times this frame`;
+          li.appendChild(badge);
+        }
+      }
 
       // Draw call action buttons (isolate)
       if (isDraw) {
