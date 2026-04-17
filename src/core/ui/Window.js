@@ -376,6 +376,8 @@ export class InspectorWindow {
     this._createTab('Textures', (c) => this._buildTextures(c));
     this._createTab('Buffers', (c) => this._buildBuffers(c));
     this._createTab('Programs', (c) => this._buildPrograms(c));
+    this._createTab('Framebuffers', (c) => this._buildFramebuffers(c));
+    this._createTab('Renderbuffers', (c) => this._buildRenderbuffers(c));
 
     this.selectTab('Trace');
     document.body.appendChild(root);
@@ -636,7 +638,13 @@ export class InspectorWindow {
   _navigateToResource(res) {
     const r = res.trackedObject || res;
     const type = r.type;
-    const tabMap = { Texture: 'Textures', Buffer: 'Buffers', Program: 'Programs' };
+    const tabMap = {
+      Texture: 'Textures',
+      Buffer: 'Buffers',
+      Program: 'Programs',
+      Framebuffer: 'Framebuffers',
+      Renderbuffer: 'Renderbuffers',
+    };
     const tabName = tabMap[type];
     if (tabName) {
       this.selectTab(tabName);
@@ -1345,6 +1353,114 @@ export class InspectorWindow {
     });
   }
 
+  // ── FRAMEBUFFERS TAB ───────────────────────────────────────────────────
+
+  _buildFramebuffers(container) {
+    this._buildResourceTab(container, 'Framebuffer', (detail, resource, version) => {
+      detail.appendChild(el('h3', null, 'Attachments'));
+      const calls = version.calls || [];
+      if (calls.length === 0) {
+        detail.appendChild(el('div', 'gli-empty', 'No attachments recorded.'));
+      } else {
+        const tbl = el('table', 'gli-attr-tbl');
+        const hdr = document.createElement('tr');
+        for (const h of ['Attachment', 'Kind', 'Resource', 'Details'])
+          hdr.appendChild(el('th', null, h));
+        tbl.appendChild(hdr);
+
+        for (const c of calls) {
+          const tr = document.createElement('tr');
+          if (c.name === 'framebufferTexture2D') {
+            // [target, attachment, textarget, texture, level]
+            const attachment = enumToString(c.args[1]);
+            const textarget = enumToString(c.args[2]);
+            const tex = c.args[3];
+            const level = c.args[4];
+            tr.appendChild(el('td', null, attachment));
+            tr.appendChild(el('td', null, 'Texture'));
+            const td = document.createElement('td');
+            if (tex) {
+              const link = el('span', 'gli-res-link', tex.getName?.() || tex.trackedObject?.getName?.() || 'Texture');
+              link.addEventListener('click', () => this._navigateToResource(tex));
+              td.appendChild(link);
+            } else {
+              td.textContent = 'null';
+            }
+            tr.appendChild(td);
+            tr.appendChild(el('td', null, `${textarget}, level=${level}`));
+          } else if (c.name === 'framebufferRenderbuffer') {
+            // [target, attachment, rbTarget, renderbuffer]
+            const attachment = enumToString(c.args[1]);
+            const rbTarget = enumToString(c.args[2]);
+            const rb = c.args[3];
+            tr.appendChild(el('td', null, attachment));
+            tr.appendChild(el('td', null, 'Renderbuffer'));
+            const td = document.createElement('td');
+            if (rb) {
+              const link = el('span', 'gli-res-link', rb.getName?.() || rb.trackedObject?.getName?.() || 'Renderbuffer');
+              link.addEventListener('click', () => this._navigateToResource(rb));
+              td.appendChild(link);
+            } else {
+              td.textContent = 'null';
+            }
+            tr.appendChild(td);
+            tr.appendChild(el('td', null, rbTarget));
+          } else {
+            tr.appendChild(el('td', null, c.name));
+            tr.appendChild(el('td', null, ''));
+            tr.appendChild(el('td', null, formatArgs(c.args)));
+            tr.appendChild(el('td', null, ''));
+          }
+          tbl.appendChild(tr);
+        }
+        detail.appendChild(tbl);
+      }
+
+      // Status check from replay GL (if wrapped)
+      try {
+        const gl = this._replayGL;
+        if (gl && resource.mirror?.target) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, resource.mirror.target);
+          const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          detail.appendChild(el('h3', null, 'Status'));
+          const props = el('div', 'gli-props');
+          props.appendChild(row('checkFramebufferStatus', enumToString(status)));
+          detail.appendChild(props);
+        }
+      } catch {}
+
+      this._buildUsageSection(detail, resource);
+    });
+  }
+
+  // ── RENDERBUFFERS TAB ──────────────────────────────────────────────────
+
+  _buildRenderbuffers(container) {
+    this._buildResourceTab(container, 'Renderbuffer', (detail, resource, version) => {
+      const p = version.parameters || {};
+
+      detail.appendChild(el('h3', null, 'Parameters'));
+      const props = el('div', 'gli-props');
+      if (p.width != null && p.height != null) props.appendChild(row('Size', `${p.width} x ${p.height}`));
+      if (p.internalFormat != null) props.appendChild(row('Internal Format', enumToString(p.internalFormat)));
+      if (p.samples != null) props.appendChild(row('Samples', p.samples));
+      detail.appendChild(props);
+
+      // History
+      if (version.calls?.length) {
+        detail.appendChild(el('h3', null, 'History'));
+        const hist = el('div', 'gli-history');
+        for (const c of version.calls) {
+          hist.appendChild(el('div', 'gli-hist-call', `${c.name}(${formatArgs(c.args)})`));
+        }
+        detail.appendChild(hist);
+      }
+
+      this._buildUsageSection(detail, resource);
+    });
+  }
+
   // ── Generic resource tab builder ───────────────────────────────────────
 
   _buildResourceTab(container, typeName, buildDetail) {
@@ -1383,6 +1499,11 @@ export class InspectorWindow {
         subtitle = formatBytes(p.byteLength);
       } else if (typeName === 'Program') {
         subtitle = p.linked ? 'Linked' : 'Not linked';
+      } else if (typeName === 'Renderbuffer' && p.width && p.height) {
+        subtitle = `${p.width} x ${p.height}`;
+      } else if (typeName === 'Framebuffer') {
+        const n = version.calls?.length || 0;
+        subtitle = n ? `${n} attachment${n === 1 ? '' : 's'}` : 'No attachments';
       }
       if (subtitle) {
         item.appendChild(el('span', 'gli-res-sub', subtitle));
