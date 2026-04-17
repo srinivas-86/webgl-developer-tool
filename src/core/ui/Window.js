@@ -749,8 +749,32 @@ export class InspectorWindow {
     if (!this._previewCanvas || !this._replayCanvas) return;
     try {
       const ctx = this._previewCanvas.getContext('2d');
-      if (ctx) {
-        ctx.clearRect(0, 0, this._previewCanvas.width, this._previewCanvas.height);
+      if (!ctx) return;
+      ctx.clearRect(0, 0, this._previewCanvas.width, this._previewCanvas.height);
+
+      const rgl = this._replayGL;
+      if (rgl && rgl.getParameter(rgl.FRAMEBUFFER_BINDING)) {
+        // Replay has a non-default framebuffer bound (e.g. isolating a
+        // render-to-texture draw). drawImage would read the empty canvas
+        // default FB, so read pixels from the bound FBO instead.
+        const w = this._replayCanvas.width;
+        const h = this._replayCanvas.height;
+        const pixels = new Uint8Array(w * h * 4);
+        rgl.readPixels(0, 0, w, h, rgl.RGBA, rgl.UNSIGNED_BYTE, pixels);
+        // Upload to an offscreen 2D canvas (flipped Y — GL is bottom-up).
+        const img = ctx.createImageData(w, h);
+        for (let y = 0; y < h; y++) {
+          const src = (h - 1 - y) * w * 4;
+          const dst = y * w * 4;
+          img.data.set(pixels.subarray(src, src + w * 4), dst);
+        }
+        const scratch = document.createElement('canvas');
+        scratch.width = w;
+        scratch.height = h;
+        scratch.getContext('2d').putImageData(img, 0, 0);
+        ctx.drawImage(scratch, 0, 0, this._previewCanvas.width, this._previewCanvas.height);
+      } else {
+        // Default framebuffer — drawImage can capture it directly.
         ctx.drawImage(this._replayCanvas, 0, 0, this._previewCanvas.width, this._previewCanvas.height);
       }
     } catch (e) { /* cross-origin or lost context */ }
@@ -759,6 +783,9 @@ export class InspectorWindow {
   /** Set the replay canvas reference so trace preview works. */
   setReplayCanvas(canvas) {
     this._replayCanvas = canvas;
+    try {
+      this._replayGL = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    } catch { this._replayGL = null; }
   }
 
   _showCallDetail(container, call) {
