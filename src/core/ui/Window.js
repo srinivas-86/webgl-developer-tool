@@ -693,14 +693,16 @@ export class InspectorWindow {
     rightPanel.appendChild(detail);
 
     // Pre-compute redundant call patterns: how many times each redundant
-    // (name + args-signature) pattern repeats in the frame. Shown as a
-    // "×N" badge next to each redundant call so users can spot the worst
-    // offenders at a glance.
+    // (name + args-signature) pattern repeats in the frame. The "×N" badge
+    // is rendered only on the FIRST occurrence of each pattern so the
+    // badge counts sum to the total redundant count shown in the toolbar.
     const redundantPatternCount = new Map();
+    const redundantPatternFirst = new Map(); // sig → ordinal of first occurrence
     for (const c of this.currentFrame.calls) {
       if (!c.isRedundant) continue;
       const sig = c.name + '(' + formatArgs(c.args) + ')';
       redundantPatternCount.set(sig, (redundantPatternCount.get(sig) || 0) + 1);
+      if (!redundantPatternFirst.has(sig)) redundantPatternFirst.set(sig, c.ordinal);
     }
 
     let drawIndex = 0;
@@ -736,14 +738,24 @@ export class InspectorWindow {
       }
       li.appendChild(callText);
 
-      // Redundant-pattern count badge (only when Redundant toggle is on)
+      // Redundant-pattern count badge — shown only on the FIRST occurrence
+      // of each redundant pattern so the sum of badges = total redundant.
       if (call.isRedundant && this._showRedundant) {
         const sig = call.name + '(' + formatArgs(call.args) + ')';
         const n = redundantPatternCount.get(sig) || 1;
-        if (n > 1) {
+        const isFirst = redundantPatternFirst.get(sig) === call.ordinal;
+        if (isFirst) {
           const badge = el('span', 'gli-redundant-badge', `\u00D7${n}`);
-          badge.title = `This same redundant call repeats ${n} times this frame`;
+          badge.title = n > 1
+            ? `This redundant call pattern repeats ${n} times this frame`
+            : 'Redundant call';
           li.appendChild(badge);
+        } else {
+          // Subsequent redundant instance — faint indicator so users know
+          // it's a repeat covered by the first-occurrence count
+          const mark = el('span', 'gli-redundant-repeat', '\u21BA');
+          mark.title = 'Repeat of an earlier redundant call';
+          li.appendChild(mark);
         }
       }
 
