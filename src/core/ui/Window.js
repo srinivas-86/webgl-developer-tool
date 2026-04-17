@@ -578,6 +578,43 @@ export class InspectorWindow {
 
   // ── TRACE TAB ──────────────────────────────────────────────────────────
 
+  /** Build the left-side frames panel with thumbnails. */
+  _buildFramesPanel(container) {
+    if (this.frames.length === 0) {
+      container.appendChild(el('div', 'gli-empty', 'No frames'));
+      return;
+    }
+    for (const frame of this.frames) {
+      const item = el('div', 'gli-frame-item');
+      if (frame === this.currentFrame) item.classList.add('selected');
+
+      const label = el('div', 'gli-frame-label', `Frame ${frame.frameNumber}`);
+      item.appendChild(label);
+
+      // Thumbnail from frame.screenshot (canvas captured at end() time)
+      const thumbWrap = el('div', 'gli-frame-thumb');
+      if (frame.screenshot) {
+        try {
+          const img = document.createElement('canvas');
+          const srcW = frame.screenshot.width, srcH = frame.screenshot.height;
+          const maxW = 80, maxH = 60;
+          const scale = Math.min(maxW / srcW, maxH / srcH);
+          img.width = Math.max(1, Math.floor(srcW * scale));
+          img.height = Math.max(1, Math.floor(srcH * scale));
+          const ctx = img.getContext('2d');
+          ctx.drawImage(frame.screenshot, 0, 0, img.width, img.height);
+          thumbWrap.appendChild(img);
+        } catch { /* ignore */ }
+      }
+      item.appendChild(thumbWrap);
+
+      item.appendChild(el('div', 'gli-frame-calls', `${frame.calls.length} calls`));
+
+      item.addEventListener('click', () => this.selectFrame(frame));
+      container.appendChild(item);
+    }
+  }
+
   _navigateToResource(res) {
     const r = res.trackedObject || res;
     const type = r.type;
@@ -601,6 +638,12 @@ export class InspectorWindow {
 
   _buildTrace(container) {
     const wrap = el('div', 'gli-trace');
+
+    // Left panel: frame list with thumbnails
+    const framesPanel = el('div', 'gli-frames-panel');
+    this._buildFramesPanel(framesPanel);
+    wrap.appendChild(framesPanel);
+
     const list = el('div', 'gli-trace-list');
     const rightPanel = el('div', 'gli-trace-right');
 

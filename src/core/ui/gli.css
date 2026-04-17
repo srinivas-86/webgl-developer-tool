@@ -231,6 +231,55 @@
   flex: 1;
   overflow: hidden;
 }
+
+/* Left panel: captured frames list with thumbnails */
+.gli-frames-panel {
+  width: 110px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--gli-border);
+  overflow-y: auto;
+  background: var(--gli-bg2);
+}
+.gli-frame-item {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--gli-border);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border-left: 3px solid transparent;
+}
+.gli-frame-item:hover {
+  background: var(--gli-bg3);
+}
+.gli-frame-item.selected {
+  background: var(--gli-bg3);
+  border-left-color: var(--gli-accent);
+}
+.gli-frame-label {
+  font-size: 10px;
+  color: var(--gli-accent);
+  font-weight: bold;
+}
+.gli-frame-thumb {
+  width: 80px;
+  height: 60px;
+  background: #000;
+  border: 1px solid var(--gli-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.gli-frame-thumb canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+.gli-frame-calls {
+  font-size: 9px;
+  color: var(--gli-text-dim);
+}
 .gli-trace-list {
   flex: 1;
   overflow-y: auto;
