@@ -150,6 +150,7 @@
   min-width: 28px !important;
   padding: 0px 8px !important;
   line-height: 1;
+  margin-left: auto;  /* push to far right of the toolbar */
 }
 .gli-main-menu {
   min-width: 260px;
