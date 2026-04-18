@@ -6,6 +6,7 @@ import { enumToString, isKnownEnum } from '../shared/GLConsts.js';
 import { DRAW_CALL_NAMES } from '../shared/Info.js';
 import { EventSource } from '../shared/EventSource.js';
 import { formatBytes } from '../shared/Utilities.js';
+import * as ConsoleBus from '../shared/ConsoleBus.js';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -428,6 +429,7 @@ export class InspectorWindow {
 
     // Create tabs
     this._createTab('Trace', (c) => this._buildTrace(c));
+    this._createTab('Console', (c) => this._buildConsole(c));
     this._createTab('Timeline', (c) => this._buildTimeline(c));
     this._createTab('State', (c) => this._buildState(c));
     this._createTab('Textures', (c) => this._buildTextures(c));
@@ -1188,6 +1190,128 @@ export class InspectorWindow {
   /** Register a callback for draw call isolation. */
   onIsolateDraw(fn) {
     this._onIsolateDraw = fn;
+  }
+
+  // ── CONSOLE TAB ────────────────────────────────────────────────────────
+
+  _buildConsole(container) {
+    const wrap = el('div', 'gli-console');
+
+    // Toolbar with level filters + clear button
+    const bar = el('div', 'gli-console-bar');
+    this._consoleFilter = this._consoleFilter || new Set(['error', 'warn', 'info']);
+    this._consoleSearch = this._consoleSearch || '';
+
+    const mkFilter = (level, label, color) => {
+      const active = this._consoleFilter.has(level);
+      const btn = el('button', 'gli-tbtn gli-console-filter' + (active ? ' active' : ''));
+      btn.dataset.level = level;
+      btn.textContent = `${label} (${ConsoleBus.log.filter((e) => e.level === level).length})`;
+      if (color) btn.style.borderLeft = `3px solid ${color}`;
+      btn.addEventListener('click', () => {
+        if (this._consoleFilter.has(level)) this._consoleFilter.delete(level);
+        else this._consoleFilter.add(level);
+        this._refreshActiveTab();
+      });
+      return btn;
+    };
+    bar.appendChild(mkFilter('error', 'Errors', '#f38ba8'));
+    bar.appendChild(mkFilter('warn', 'Warnings', '#fab387'));
+    bar.appendChild(mkFilter('info', 'Info', '#89b4fa'));
+
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'gli-console-search';
+    search.placeholder = 'Filter messages…';
+    search.value = this._consoleSearch;
+    search.addEventListener('input', () => {
+      this._consoleSearch = search.value;
+      this._refreshActiveTab();
+    });
+    bar.appendChild(search);
+
+    const clearBtn = el('button', 'gli-tbtn', 'Clear');
+    clearBtn.addEventListener('click', () => {
+      ConsoleBus.clearLog();
+      this._refreshActiveTab();
+    });
+    bar.appendChild(clearBtn);
+
+    const countSpan = el('span', 'gli-console-count');
+    bar.appendChild(countSpan);
+
+    wrap.appendChild(bar);
+
+    // Message list
+    const listWrap = el('div', 'gli-console-list');
+
+    const filter = this._consoleFilter;
+    const search_q = this._consoleSearch.toLowerCase();
+    const visible = ConsoleBus.log.filter((e) => {
+      if (!filter.has(e.level)) return false;
+      if (search_q && !e.message.toLowerCase().includes(search_q)) return false;
+      return true;
+    });
+
+    countSpan.textContent = visible.length === ConsoleBus.log.length
+      ? `${visible.length} messages`
+      : `${visible.length} / ${ConsoleBus.log.length} messages`;
+
+    if (visible.length === 0) {
+      listWrap.appendChild(el('div', 'gli-empty', ConsoleBus.log.length
+        ? 'No messages match the current filter.'
+        : 'No messages yet. GL errors will appear here as they happen.'));
+    } else {
+      // Group identical consecutive entries (common with repeating errors)
+      const groups = [];
+      for (const e of visible) {
+        const last = groups[groups.length - 1];
+        if (last && last.entry.message === e.message && last.entry.level === e.level) {
+          last.count++;
+          last.lastTime = e.time;
+        } else {
+          groups.push({ entry: e, count: 1, lastTime: e.time });
+        }
+      }
+
+      for (const g of groups) {
+        const e = g.entry;
+        const row = el('div', `gli-console-row gli-console-${e.level}`);
+        row.appendChild(el('span', 'gli-console-time', (e.time / 1000).toFixed(2) + 's'));
+        row.appendChild(el('span', 'gli-console-level', e.level.toUpperCase()));
+        row.appendChild(el('span', 'gli-console-source', e.source));
+        row.appendChild(el('span', 'gli-console-msg', e.message));
+        if (g.count > 1) {
+          const cnt = el('span', 'gli-console-count-badge', `×${g.count}`);
+          cnt.title = `This message repeated ${g.count} times`;
+          row.appendChild(cnt);
+        }
+        listWrap.appendChild(row);
+      }
+    }
+
+    wrap.appendChild(listWrap);
+    container.appendChild(wrap);
+
+    // Auto-scroll to bottom
+    requestAnimationFrame(() => { listWrap.scrollTop = listWrap.scrollHeight; });
+
+    // Live-refresh on new messages (only if still on Console tab)
+    if (!this._consoleListenerInstalled) {
+      ConsoleBus.messageLogged.addListener(this, () => {
+        if (this._activeTab === 'Console') {
+          // Throttle to once per animation frame
+          if (!this._consolePending) {
+            this._consolePending = true;
+            requestAnimationFrame(() => {
+              this._consolePending = false;
+              if (this._activeTab === 'Console') this._refreshActiveTab();
+            });
+          }
+        }
+      });
+      this._consoleListenerInstalled = true;
+    }
   }
 
   // ── TIMELINE TAB ───────────────────────────────────────────────────────

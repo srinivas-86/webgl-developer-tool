@@ -605,6 +605,91 @@
   text-align: center;
 }
 
+/* ── Console tab ─────────────────────────────────────────────────────── */
+.gli-console {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.gli-console-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  background: var(--gli-bg2);
+  border-bottom: 1px solid var(--gli-border);
+  flex-shrink: 0;
+}
+.gli-console-filter {
+  opacity: 0.55;
+  padding-left: 10px !important;
+}
+.gli-console-filter.active { opacity: 1; }
+.gli-console-search {
+  flex: 1;
+  min-width: 120px;
+  background: var(--gli-bg3);
+  border: 1px solid var(--gli-border);
+  color: var(--gli-text);
+  padding: 3px 8px;
+  border-radius: 3px;
+  font-family: var(--gli-font);
+  font-size: 0.92em;
+}
+.gli-console-search:focus { outline: none; border-color: var(--gli-accent); }
+.gli-console-count {
+  font-size: 0.83em;
+  color: var(--gli-text-dim);
+  min-width: 90px;
+  text-align: right;
+}
+
+.gli-console-list {
+  flex: 1;
+  overflow: auto;
+  font-size: 0.92em;
+}
+.gli-console-row {
+  display: grid;
+  grid-template-columns: 70px 60px 60px 1fr auto;
+  gap: 8px;
+  padding: 3px 8px;
+  border-bottom: 1px solid rgba(69,71,90,0.25);
+  white-space: pre-wrap;
+  word-break: break-word;
+  align-items: baseline;
+}
+.gli-console-error  { background: rgba(243,139,168,0.10); }
+.gli-console-error  .gli-console-level { color: var(--gli-error); }
+.gli-console-error  .gli-console-msg   { color: #ffc4d1; }
+.gli-console-warn   { background: rgba(250,179,135,0.08); }
+.gli-console-warn   .gli-console-level { color: var(--gli-warn); }
+.gli-console-info   .gli-console-level { color: var(--gli-accent); }
+.gli-console-time {
+  color: var(--gli-text-dim);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.83em;
+}
+.gli-console-level {
+  font-weight: bold;
+  font-size: 0.83em;
+}
+.gli-console-source {
+  color: var(--gli-text-dim);
+  font-size: 0.83em;
+  text-transform: uppercase;
+}
+.gli-console-msg { color: var(--gli-text); }
+.gli-console-count-badge {
+  background: var(--gli-bg3);
+  color: var(--gli-text);
+  font-size: 0.75em;
+  padding: 1px 5px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
 /* ── Timeline tab ────────────────────────────────────────────────────── */
 .gli-timeline {
   flex: 1;

@@ -11,6 +11,8 @@ import { Frame } from './Frame.js';
 import { Statistics } from './Statistics.js';
 import { ResourceCache } from './ResourceCache.js';
 import { StateSnapshot } from './StateSnapshot.js';
+import { logGLError } from '../shared/ConsoleBus.js';
+import { enumToString } from '../shared/GLConsts.js';
 
 // Dynamic properties that should be read from the raw context each time.
 const DYNAMIC_PROPS = new Set(['drawingBufferWidth', 'drawingBufferHeight']);
@@ -185,11 +187,11 @@ function wrapFunction(context, functionName) {
     // Call real function
     const result = originalFunction.apply(gl, arguments);
 
-    // Check error
-    let error = gl.NO_ERROR;
-    if (!context._ignoreErrors || context.captureFrame) {
-      error = gl.getError();
-    }
+    // Check error — always, so the Console tab can surface GL errors
+    // in real time. (The _ignoreErrors flag used to suppress this for
+    // perf, but getError is cheap enough and errors silently lost was
+    // worse UX than a small overhead.)
+    const error = gl.getError();
 
     // POST
     if (call) {
@@ -206,6 +208,11 @@ function wrapFunction(context, functionName) {
 
     if (error !== gl.NO_ERROR) {
       context.errorMap[error] = true;
+      // Forward to the Console tab's message bus so users can see errors
+      // in real time — not only in captured frames.
+      try {
+        logGLError(error, enumToString(error), functionName, arguments);
+      } catch { /* never let logging break rendering */ }
     }
 
     // Frame separator?
