@@ -433,6 +433,7 @@ export class InspectorWindow {
     this._createTab('Textures', (c) => this._buildTextures(c));
     this._createTab('Buffers', (c) => this._buildBuffers(c));
     this._createTab('Programs', (c) => this._buildPrograms(c));
+    this._createTab('Shaders', (c) => this._buildShaders(c));
     this._createTab('Uniforms', (c) => this._buildUniforms(c));
     this._createTab('Framebuffers', (c) => this._buildFramebuffers(c));
     this._createTab('Renderbuffers', (c) => this._buildRenderbuffers(c));
@@ -782,6 +783,7 @@ export class InspectorWindow {
       Texture: 'Textures',
       Buffer: 'Buffers',
       Program: 'Programs',
+      Shader: 'Shaders',
       Framebuffer: 'Framebuffers',
       Renderbuffer: 'Renderbuffers',
     };
@@ -2292,6 +2294,68 @@ export class InspectorWindow {
     });
   }
 
+  // ── SHADERS TAB ────────────────────────────────────────────────────────
+
+  _buildShaders(container) {
+    this._buildResourceTab(container, 'Shader', (detail, resource, version) => {
+      const p = version.parameters || {};
+
+      detail.appendChild(el('h3', null, 'Info'));
+      const props = el('div', 'gli-props');
+      const typeLabel = p.shaderType === 0x8b31 ? 'Vertex Shader'
+        : p.shaderType === 0x8b30 ? 'Fragment Shader'
+        : (p.shaderType ? enumToString(p.shaderType) : 'Unknown');
+      props.appendChild(row('Type', typeLabel));
+
+      // Compile status from replay GL if available
+      const gl = this._replayGL;
+      const mirror = resource.mirror?.target;
+      if (gl && mirror) {
+        try {
+          const ok = gl.getShaderParameter(mirror, gl.COMPILE_STATUS);
+          props.appendChild(row('COMPILE_STATUS', ok ? 'true' : 'false'));
+          const info = gl.getShaderInfoLog(mirror);
+          if (info) props.appendChild(row('Info log', info));
+        } catch { /* ignore */ }
+      }
+
+      if (p.source != null) {
+        props.appendChild(row('Source length', `${p.source.length} chars`));
+      }
+      detail.appendChild(props);
+
+      // Source code with GLSL highlighting
+      if (p.source) {
+        detail.appendChild(el('h3', null, 'Source'));
+        const pre = el('pre', 'gli-shader-src');
+        pre.innerHTML = highlightGLSL(p.source);
+        detail.appendChild(pre);
+      }
+
+      // Programs that use this shader
+      if (this.currentFrame) {
+        const users = this.currentFrame.resourceVersions
+          .filter((rv) => rv.resource.type === 'Program')
+          .filter((rv) => rv.value.parameters.vertexShader === resource
+                        || rv.value.parameters.fragmentShader === resource)
+          .map((rv) => rv.resource);
+        if (users.length) {
+          detail.appendChild(el('h3', null, 'Used by Programs'));
+          const wrap = el('div', 'gli-history');
+          for (const prog of users) {
+            const line = el('div', 'gli-hist-call gli-clickable');
+            line.textContent = prog.getName();
+            line.addEventListener('click', () => this._navigateToResource(prog));
+            wrap.appendChild(line);
+          }
+          detail.appendChild(wrap);
+        }
+      }
+
+      this._buildUsageSection(detail, resource);
+    });
+  }
+
   // ── UNIFORMS TAB ───────────────────────────────────────────────────────
   // Groups every uniform*() call in the frame by program and by uniform
   // name, showing the VALUE passed to each call (latest value highlighted).
@@ -2614,8 +2678,6 @@ export class InspectorWindow {
         subtitle = `${p.width} x ${p.height}`;
       } else if (typeName === 'Buffer' && p.byteLength) {
         subtitle = formatBytes(p.byteLength);
-      } else if (typeName === 'Program') {
-        subtitle = p.linked ? 'Linked' : 'Not linked';
       } else if (typeName === 'Renderbuffer' && p.width && p.height) {
         subtitle = `${p.width} x ${p.height}`;
       } else if (typeName === 'Framebuffer') {
@@ -2624,6 +2686,37 @@ export class InspectorWindow {
       }
       if (subtitle) {
         item.appendChild(el('span', 'gli-res-sub', subtitle));
+      }
+
+      // Program: show linked shaders (VS: / FS:) as resource links
+      if (typeName === 'Program') {
+        const vs = p.vertexShader;
+        const fs = p.fragmentShader;
+        const linkedLabel = el('div', 'gli-res-sub', p.linked ? 'Linked' : 'Not linked');
+        if (!p.linked) linkedLabel.style.color = 'var(--gli-error)';
+        item.appendChild(linkedLabel);
+        if (vs) {
+          const line = el('div', 'gli-prog-shader');
+          line.appendChild(el('span', 'gli-prog-lbl', 'VS:'));
+          const link = el('span', 'gli-res-link', vs.getName());
+          link.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._navigateToResource(vs);
+          });
+          line.appendChild(link);
+          item.appendChild(line);
+        }
+        if (fs) {
+          const line = el('div', 'gli-prog-shader');
+          line.appendChild(el('span', 'gli-prog-lbl', 'FS:'));
+          const link = el('span', 'gli-res-link', fs.getName());
+          link.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._navigateToResource(fs);
+          });
+          line.appendChild(link);
+          item.appendChild(line);
+        }
       }
 
       // Texture thumbnail

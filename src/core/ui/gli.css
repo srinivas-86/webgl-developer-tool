@@ -944,6 +944,20 @@
   color: var(--gli-text-dim);
   font-size: 0.83em;
 }
+
+/* Program list item: VS:/FS: shader reference rows */
+.gli-prog-shader {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 0.83em;
+  padding: 1px 0;
+}
+.gli-prog-lbl {
+  color: var(--gli-text-dim);
+  font-weight: bold;
+  min-width: 26px;
+}
 .gli-res-detail {
   flex: 1;
   overflow: auto;
