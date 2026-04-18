@@ -368,8 +368,8 @@ export class InspectorWindow {
 
     // Font size controls (persists across reloads)
     const fontGroup = el('div', 'gli-font-group');
-    this._fontSize = parseInt(localStorage.getItem('gli-font-size') || '12', 10) || 12;
-    this._fontSize = Math.max(9, Math.min(20, this._fontSize));
+    this._fontSize = parseInt(localStorage.getItem('gli-font-size') || '16', 10) || 16;
+    this._fontSize = Math.max(9, Math.min(24, this._fontSize));
     this._fontSizeLabel = el('span', 'gli-font-label', `${this._fontSize}px`);
     this._addToolbarBtn(fontGroup, 'A-', 'Decrease font size', () => this.setFontSize(this._fontSize - 1));
     fontGroup.appendChild(this._fontSizeLabel);
@@ -420,9 +420,9 @@ export class InspectorWindow {
     this.setFontSize(this._fontSize);
   }
 
-  /** Set the inspector's base font size (clamped 9..20). */
+  /** Set the inspector's base font size (clamped 9..24). */
   setFontSize(px) {
-    px = Math.max(9, Math.min(20, px | 0));
+    px = Math.max(9, Math.min(24, px | 0));
     this._fontSize = px;
     this.container.style.setProperty('--gli-font-size', px + 'px');
     this.container.style.fontSize = px + 'px';
