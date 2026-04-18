@@ -1155,45 +1155,153 @@ export class InspectorWindow {
     }
 
     const wrap = el('div', 'gli-timeline');
-
-    // Summary stats
-    const stats = el('div', 'gli-stats');
     const calls = this.currentFrame.calls;
-    const drawCalls = calls.filter((c) => DRAW_CALL_NAMES.has(c.name));
-    const totalDur = calls.reduce((s, c) => s + c.duration, 0);
-    const redundant = calls.filter((c) => c.isRedundant).length;
 
-    stats.appendChild(row('Total calls', calls.length));
-    stats.appendChild(row('Draw calls', drawCalls.length));
-    stats.appendChild(row('Redundant calls', `${redundant} (${calls.length ? ((redundant / calls.length) * 100).toFixed(1) : 0}%)`));
-    stats.appendChild(row('Total CPU time', totalDur.toFixed(2) + ' ms'));
+    // ── Categorize each call ────────────────────────────────────────────
+    // Category determines color and is used in the breakdown pie.
+    const CATEGORIES = {
+      draw:     { color: '#f9e2af', label: 'Draw / Clear' },
+      redundant:{ color: '#f38ba8', label: 'Redundant' },
+      uniform:  { color: '#b4befe', label: 'Uniforms' },
+      state:    { color: '#74c7ec', label: 'State changes' },
+      binding:  { color: '#a6e3a1', label: 'Resource binds' },
+      upload:   { color: '#fab387', label: 'Data upload' },
+      texture:  { color: '#cba6f7', label: 'Texture ops' },
+      query:    { color: '#9399b2', label: 'Queries / info' },
+      other:    { color: '#89b4fa', label: 'Other' },
+    };
+
+    function categorize(c) {
+      if (c.isRedundant) return 'redundant';
+      if (DRAW_CALL_NAMES.has(c.name)) return 'draw';
+      if (c.name.startsWith('uniform')) return 'uniform';
+      if (c.name.startsWith('bind')) return 'binding';
+      if (/^(enable|disable|depthFunc|depthMask|blend|cullFace|frontFace|polygon|scissor|stencil|viewport|colorMask|lineWidth|clearColor|clearDepth|clearStencil|pixelStore|activeTexture|useProgram)/.test(c.name)) return 'state';
+      if (/^(bufferData|bufferSubData|texImage|texSubImage|compressedTex|texStorage|renderbufferStorage|readPixels)/.test(c.name)) return 'upload';
+      if (/^(texParameteri|texParameterf|generateMipmap|samplerParameteri|samplerParameterf)/.test(c.name)) return 'texture';
+      if (c.name.startsWith('get') || c.name.startsWith('is') || c.name === 'checkFramebufferStatus') return 'query';
+      return 'other';
+    }
+
+    const byCategory = new Map();
+    const byFn = new Map();
+    let totalDur = 0;
+    let redundantCount = 0;
+    let drawCount = 0;
+    for (const c of calls) {
+      const cat = categorize(c);
+      if (!byCategory.has(cat)) byCategory.set(cat, { count: 0, dur: 0 });
+      byCategory.get(cat).count++;
+      byCategory.get(cat).dur += c.duration;
+      if (!byFn.has(c.name)) byFn.set(c.name, { count: 0, dur: 0, redundant: 0 });
+      byFn.get(c.name).count++;
+      byFn.get(c.name).dur += c.duration;
+      if (c.isRedundant) byFn.get(c.name).redundant++;
+      totalDur += c.duration;
+      if (c.isRedundant) redundantCount++;
+      if (DRAW_CALL_NAMES.has(c.name)) drawCount++;
+    }
+
+    // ── Summary stats ───────────────────────────────────────────────────
+    const stats = el('div', 'gli-tl-stats');
+    const mkStat = (label, value, sub) => {
+      const card = el('div', 'gli-tl-stat');
+      card.appendChild(el('div', 'gli-tl-stat-v', String(value)));
+      card.appendChild(el('div', 'gli-tl-stat-l', label));
+      if (sub) card.appendChild(el('div', 'gli-tl-stat-s', sub));
+      return card;
+    };
+    stats.appendChild(mkStat('Total calls', calls.length));
+    stats.appendChild(mkStat('Draw calls', drawCount));
+    stats.appendChild(mkStat('Redundant', `${redundantCount}`, calls.length ? `${((redundantCount / calls.length) * 100).toFixed(1)}%` : ''));
+    stats.appendChild(mkStat('CPU time', totalDur.toFixed(2) + 'ms'));
+    stats.appendChild(mkStat('Avg / call', (calls.length ? totalDur / calls.length : 0).toFixed(3) + 'ms'));
     wrap.appendChild(stats);
 
-    // Bar chart
-    const chartWrap = el('div', 'gli-chart-wrap');
-    const chartLabel = el('div', 'gli-chart-label', 'Call duration (ms)');
-    chartWrap.appendChild(chartLabel);
+    // ── Legend ──────────────────────────────────────────────────────────
+    const legend = el('div', 'gli-tl-legend');
+    legend.appendChild(el('div', 'gli-tl-legend-title', 'Call categories'));
+    for (const [key, info] of Object.entries(CATEGORIES)) {
+      const entry = byCategory.get(key);
+      if (!entry || !entry.count) continue;
+      const row = el('div', 'gli-tl-legend-row');
+      const swatch = el('span', 'gli-tl-swatch');
+      swatch.style.background = info.color;
+      row.appendChild(swatch);
+      row.appendChild(el('span', 'gli-tl-legend-label', info.label));
+      const pct = (entry.count / calls.length * 100).toFixed(1);
+      row.appendChild(el('span', 'gli-tl-legend-count', `${entry.count}`));
+      row.appendChild(el('span', 'gli-tl-legend-pct', `${pct}%`));
+      row.appendChild(el('span', 'gli-tl-legend-dur', `${entry.dur.toFixed(2)}ms`));
+      legend.appendChild(row);
+    }
+    wrap.appendChild(legend);
+
+    // ── Stacked category bar ────────────────────────────────────────────
+    const breakdownLabel = el('div', 'gli-chart-label', 'Category breakdown (proportional to call count)');
+    wrap.appendChild(breakdownLabel);
+    const breakdown = el('div', 'gli-tl-breakdown');
+    for (const [key, info] of Object.entries(CATEGORIES)) {
+      const entry = byCategory.get(key);
+      if (!entry || !entry.count) continue;
+      const seg = el('div', 'gli-tl-bd-seg');
+      seg.style.flex = String(entry.count);
+      seg.style.background = info.color;
+      seg.title = `${info.label}: ${entry.count} calls (${(entry.count / calls.length * 100).toFixed(1)}%, ${entry.dur.toFixed(2)}ms)`;
+      breakdown.appendChild(seg);
+    }
+    wrap.appendChild(breakdown);
+
+    // ── Per-call duration chart ─────────────────────────────────────────
+    const chartLabel = el('div', 'gli-chart-label', 'Per-call duration (ms) — click a bar to jump to the call');
+    wrap.appendChild(chartLabel);
 
     const chart = el('div', 'gli-chart');
     const maxDur = Math.max(...calls.map((c) => c.duration), 0.001);
 
     for (const call of calls) {
       const bar = el('div', 'gli-bar');
-      const isDraw = DRAW_CALL_NAMES.has(call.name);
-      if (isDraw) bar.classList.add('draw');
-      if (call.isRedundant) bar.classList.add('redundant');
+      const cat = categorize(call);
+      bar.style.background = CATEGORIES[cat].color;
       const pct = Math.max((call.duration / maxDur) * 100, 1);
       bar.style.height = `${pct}%`;
-      bar.title = `#${call.ordinal}: ${call.name} (${call.duration.toFixed(3)}ms)`;
+      bar.title = `#${call.ordinal} ${call.name} — ${call.duration.toFixed(3)}ms (${CATEGORIES[cat].label})`;
       bar.addEventListener('click', () => {
         this.selectTab('Trace');
         this._selectCallByOrdinal(call.ordinal);
       });
       chart.appendChild(bar);
     }
+    wrap.appendChild(chart);
 
-    chartWrap.appendChild(chart);
-    wrap.appendChild(chartWrap);
+    // ── Top called functions ────────────────────────────────────────────
+    const topHdr = el('div', 'gli-chart-label', 'Top functions by call count');
+    wrap.appendChild(topHdr);
+
+    const top = Array.from(byFn.entries()).sort((a, b) => b[1].count - a[1].count).slice(0, 15);
+    const maxCount = top[0]?.[1].count || 1;
+    const topTbl = el('table', 'gli-tl-fn-tbl');
+    const hdr = document.createElement('tr');
+    for (const h of ['Function', 'Calls', 'Redundant', 'Total ms', 'Distribution'])
+      hdr.appendChild(el('th', null, h));
+    topTbl.appendChild(hdr);
+
+    for (const [name, info] of top) {
+      const tr = document.createElement('tr');
+      tr.appendChild(el('td', 'gli-name', name));
+      tr.appendChild(el('td', 'gli-tl-num', String(info.count)));
+      tr.appendChild(el('td', 'gli-tl-num', info.redundant ? `${info.redundant}` : ''));
+      tr.appendChild(el('td', 'gli-tl-num', info.dur.toFixed(3)));
+      const barCell = document.createElement('td');
+      barCell.className = 'gli-tl-fn-bar-cell';
+      const inner = el('div', 'gli-tl-fn-bar');
+      inner.style.width = `${(info.count / maxCount) * 100}%`;
+      barCell.appendChild(inner);
+      tr.appendChild(barCell);
+      topTbl.appendChild(tr);
+    }
+    wrap.appendChild(topTbl);
+
     container.appendChild(wrap);
   }
 

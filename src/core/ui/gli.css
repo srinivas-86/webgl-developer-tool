@@ -608,8 +608,138 @@
 /* ── Timeline tab ────────────────────────────────────────────────────── */
 .gli-timeline {
   flex: 1;
-  padding: 8px;
+  padding: 12px;
   overflow: auto;
+}
+
+/* Stat cards row */
+.gli-tl-stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.gli-tl-stat {
+  background: var(--gli-bg2);
+  border: 1px solid var(--gli-border);
+  border-radius: 4px;
+  padding: 8px 10px;
+  text-align: center;
+}
+.gli-tl-stat-v {
+  font-size: 1.17em;
+  font-weight: bold;
+  color: var(--gli-accent);
+  font-variant-numeric: tabular-nums;
+}
+.gli-tl-stat-l {
+  font-size: 0.83em;
+  color: var(--gli-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-top: 2px;
+}
+.gli-tl-stat-s {
+  font-size: 0.75em;
+  color: var(--gli-text-dim);
+  margin-top: 2px;
+}
+
+/* Legend */
+.gli-tl-legend {
+  background: var(--gli-bg2);
+  border: 1px solid var(--gli-border);
+  border-radius: 4px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+.gli-tl-legend-title {
+  font-size: 0.83em;
+  color: var(--gli-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+.gli-tl-legend-row {
+  display: grid;
+  grid-template-columns: 16px 1fr auto auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 3px 0;
+  font-variant-numeric: tabular-nums;
+}
+.gli-tl-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.gli-tl-legend-label { color: var(--gli-text); }
+.gli-tl-legend-count {
+  color: var(--gli-text);
+  min-width: 30px;
+  text-align: right;
+}
+.gli-tl-legend-pct {
+  color: var(--gli-text-dim);
+  min-width: 50px;
+  text-align: right;
+}
+.gli-tl-legend-dur {
+  color: var(--gli-text-dim);
+  min-width: 70px;
+  text-align: right;
+}
+
+/* Stacked category breakdown bar */
+.gli-tl-breakdown {
+  display: flex;
+  height: 24px;
+  margin-bottom: 16px;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid var(--gli-border);
+}
+.gli-tl-bd-seg {
+  min-width: 2px;
+  cursor: help;
+  transition: opacity 0.1s;
+}
+.gli-tl-bd-seg:hover { opacity: 0.8; }
+
+/* Top functions table */
+.gli-tl-fn-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92em;
+  margin-top: 8px;
+}
+.gli-tl-fn-tbl th {
+  text-align: left;
+  padding: 4px 8px;
+  color: var(--gli-accent);
+  background: var(--gli-bg2);
+  border-bottom: 1px solid var(--gli-border);
+  font-weight: normal;
+  font-size: 0.83em;
+}
+.gli-tl-fn-tbl td {
+  padding: 3px 8px;
+  border-bottom: 1px solid rgba(69,71,90,0.3);
+}
+.gli-tl-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--gli-text);
+}
+.gli-tl-fn-bar-cell {
+  width: 40%;
+}
+.gli-tl-fn-bar {
+  height: 10px;
+  background: var(--gli-accent);
+  border-radius: 2px;
+  opacity: 0.6;
 }
 .gli-stats {
   margin-bottom: 12px;
