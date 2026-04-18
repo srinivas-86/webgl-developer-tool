@@ -1764,6 +1764,96 @@ export class InspectorWindow {
   }
 
   /**
+   * Walk the captured frame to reconstruct the vertex-attribute layout
+   * pointing at this buffer at the last draw call — { attribs, drawOrdinal }.
+   * Returns { attribs: [], drawOrdinal: null } if the buffer isn't used.
+   */
+  _computeBufferStructure(bufferResource) {
+    const result = { attribs: [], drawOrdinal: null };
+    if (!this.currentFrame) return result;
+
+    // Track current ARRAY_BUFFER_BINDING (tracked resource or null) and
+    // per-attribute-index state. Apply state changes call-by-call; whenever
+    // a draw call happens, snapshot the attribs pointing at bufferResource.
+    let currentArrayBuffer = this.currentFrame.initialState?.parameters?.[0x8894] || null;
+    // Resolve the TrackedBuffer behind the initial binding
+    currentArrayBuffer = currentArrayBuffer?.trackedObject || currentArrayBuffer;
+
+    const attribMap = new Map(); // index → { index, buffer, size, type, normalized, stride, offset, enabled }
+    // Seed from initial state if available
+    const initialAttribs = this.currentFrame.initialState?.attribs;
+    if (initialAttribs) {
+      for (let i = 0; i < initialAttribs.length; i++) {
+        const a = initialAttribs[i];
+        attribMap.set(i, {
+          index: i,
+          buffer: a.buffer?.trackedObject || a.buffer || null,
+          size: a.size || 4,
+          type: a.type || 0x1406 /* FLOAT */,
+          normalized: !!a.normalized,
+          stride: a.stride || 0,
+          offset: a.offset || 0,
+          enabled: !!a.enabled,
+        });
+      }
+    }
+
+    for (const call of this.currentFrame.calls) {
+      // Track array-buffer binding
+      if (call.name === 'bindBuffer') {
+        const target = call.args[0];
+        if (target === 0x8892 /* ARRAY_BUFFER */) {
+          const buf = call.args[1];
+          currentArrayBuffer = buf?.trackedObject || buf || null;
+        }
+      }
+      // Track vertexAttribPointer: binds attrib[index] to currentArrayBuffer
+      if (call.name === 'vertexAttribPointer') {
+        const index = call.args[0];
+        attribMap.set(index, {
+          index,
+          buffer: currentArrayBuffer,
+          size: call.args[1],
+          type: call.args[2],
+          normalized: call.args[3],
+          stride: call.args[4],
+          offset: call.args[5],
+          enabled: attribMap.get(index)?.enabled ?? false,
+        });
+      }
+      if (call.name === 'enableVertexAttribArray') {
+        const index = call.args[0];
+        const cur = attribMap.get(index) || { index, enabled: false };
+        cur.enabled = true;
+        attribMap.set(index, cur);
+      }
+      if (call.name === 'disableVertexAttribArray') {
+        const index = call.args[0];
+        const cur = attribMap.get(index);
+        if (cur) cur.enabled = false;
+      }
+      // On a draw call, snapshot enabled attribs that point at this buffer
+      if (DRAW_CALL_NAMES.has(call.name) && call.name !== 'clear') {
+        const snap = [];
+        for (const a of attribMap.values()) {
+          if (!a.enabled) continue;
+          if (!a.buffer) continue;
+          // Compare identity: TrackedBuffer equality or raw handle
+          const aBuf = a.buffer?.trackedObject || a.buffer;
+          if (aBuf === bufferResource) {
+            snap.push(a);
+          }
+        }
+        if (snap.length > 0) {
+          result.attribs = snap.map((a) => ({ ...a }));
+          result.drawOrdinal = call.ordinal;
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
    * Scan a texture's recorded calls for HTMLImageElement / HTMLVideoElement
    * / HTMLCanvasElement / ImageBitmap sources and return usable source URLs.
    */
@@ -1924,6 +2014,29 @@ export class InspectorWindow {
       props.appendChild(row('Usage', p.usage ? enumToString(p.usage) : 'unknown'));
       props.appendChild(row('Size', formatBytes(p.byteLength || 0)));
       detail.appendChild(props);
+
+      // Vertex-attribute structure from the last draw that sourced this buffer
+      const structure = this._computeBufferStructure(resource);
+      if (structure.attribs.length > 0) {
+        detail.appendChild(el('h3', null, `Structure (from last draw — #${structure.drawOrdinal})`));
+        const tbl = el('table', 'gli-attr-tbl gli-struct-tbl');
+        const hdr = document.createElement('tr');
+        for (const h of ['#', 'offset', 'size', 'type', 'stride', 'normalized'])
+          hdr.appendChild(el('th', null, h));
+        tbl.appendChild(hdr);
+        const sorted = structure.attribs.slice().sort((a, b) => a.offset - b.offset);
+        for (const a of sorted) {
+          const tr = document.createElement('tr');
+          tr.appendChild(el('td', null, String(a.index)));
+          tr.appendChild(el('td', null, String(a.offset)));
+          tr.appendChild(el('td', null, String(a.size)));
+          tr.appendChild(el('td', null, enumToString(a.type)));
+          tr.appendChild(el('td', null, String(a.stride)));
+          tr.appendChild(el('td', null, a.normalized ? 'true' : 'false'));
+          tbl.appendChild(tr);
+        }
+        detail.appendChild(tbl);
+      }
 
       // Buffer contents
       if (p.data && p.data.byteLength > 0) {

@@ -1028,6 +1028,16 @@
   image-rendering: pixelated;
 }
 
+/* ── Buffer structure (from last draw) ───────────────────────────────── */
+.gli-struct-tbl {
+  width: auto;
+  min-width: 400px;
+  margin-bottom: 12px;
+}
+.gli-struct-tbl td {
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── Buffer data ─────────────────────────────────────────────────────── */
 .gli-view-toggle {
   display: flex;
