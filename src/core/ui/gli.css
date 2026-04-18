@@ -932,31 +932,22 @@
 .gli-tex-preview-wrap {
   margin-bottom: 8px;
 }
-.gli-tex-preview-link {
-  display: inline-block;
-  cursor: zoom-in;
-  position: relative;
+.gli-tex-preview-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  padding: 6px;
+  background: var(--gli-bg2);
   border: 1px solid var(--gli-border);
-  transition: border-color 0.15s;
+  border-radius: 4px;
 }
-.gli-tex-preview-link:hover {
-  border-color: var(--gli-accent);
+.gli-inline-btn {
+  padding: 1px 6px !important;
+  min-width: auto !important;
+  margin-left: 6px;
 }
-.gli-tex-preview-link::after {
-  content: '🔍 open full-size';
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  background: rgba(0,0,0,0.65);
-  color: var(--gli-text);
-  font-size: 0.75em;
-  padding: 1px 6px;
-  border-radius: 2px;
-  opacity: 0;
-  transition: opacity 0.15s;
-  pointer-events: none;
-}
-.gli-tex-preview-link:hover::after { opacity: 1; }
 .gli-tex-sources { margin-bottom: 8px; }
 .gli-tex-dims {
   color: var(--gli-text-dim);

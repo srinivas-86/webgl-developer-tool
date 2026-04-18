@@ -1586,20 +1586,72 @@ export class InspectorWindow {
     this._buildResourceTab(container, 'Texture', (detail, resource, version) => {
       const p = version.parameters || {};
 
-      // Large preview — clickable to open at full size in a new tab
+      // Large preview with a download button + copy-to-clipboard button
       const preview = this._renderTexturePreview(resource);
       if (preview) {
         const previewWrap = el('div', 'gli-tex-preview-wrap');
-        const link = document.createElement('a');
-        link.className = 'gli-tex-preview-link';
-        link.title = 'Open full-size image in a new tab';
-        link.target = '_blank';
-        link.rel = 'noopener';
-        try {
-          link.href = preview.toDataURL('image/png');
-        } catch { /* tainted canvas — still show preview */ }
-        link.appendChild(preview);
-        previewWrap.appendChild(link);
+        previewWrap.appendChild(preview);
+
+        // Toolbar below the preview
+        const previewBar = el('div', 'gli-tex-preview-bar');
+        const name = resource.getName().replace(/[[\]\s]/g, '').toLowerCase() || 'texture';
+        const w = p.width || preview.width;
+        const h = p.height || preview.height;
+
+        // Download PNG button
+        const dlBtn = el('button', 'gli-tbtn', '⬇ Download PNG');
+        dlBtn.title = 'Download this texture as a PNG file';
+        dlBtn.addEventListener('click', () => {
+          try {
+            const a = document.createElement('a');
+            a.href = preview.toDataURL('image/png');
+            a.download = `${name}_${w}x${h}.png`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          } catch (e) {
+            alert('Download failed: ' + e.message);
+          }
+        });
+        previewBar.appendChild(dlBtn);
+
+        // Open in new tab button (may be blocked by some preview harnesses)
+        const openBtn = el('button', 'gli-tbtn', '↗ Open in new tab');
+        openBtn.title = 'Open full-size image in a new tab';
+        openBtn.addEventListener('click', () => {
+          try {
+            const url = preview.toDataURL('image/png');
+            const win = window.open();
+            if (win) {
+              win.document.write(`<title>${name} ${w}×${h}</title><body style="margin:0;background:#222;display:flex;align-items:center;justify-content:center;min-height:100vh"><img src="${url}" style="max-width:100%;image-rendering:pixelated">`);
+            } else {
+              alert('Pop-up blocked — use Download PNG instead.');
+            }
+          } catch (e) {
+            alert('Open failed: ' + e.message);
+          }
+        });
+        previewBar.appendChild(openBtn);
+
+        // Copy PNG dataURL to clipboard
+        const copyBtn = el('button', 'gli-tbtn', '⧉ Copy dataURL');
+        copyBtn.title = 'Copy the PNG data URL to the clipboard';
+        copyBtn.addEventListener('click', async () => {
+          try {
+            const url = preview.toDataURL('image/png');
+            await navigator.clipboard.writeText(url);
+            copyBtn.textContent = '✓ Copied';
+            setTimeout(() => { copyBtn.textContent = '⧉ Copy dataURL'; }, 1200);
+          } catch (e) {
+            alert('Copy failed: ' + e.message);
+          }
+        });
+        previewBar.appendChild(copyBtn);
+
+        // Dimensions label
+        previewBar.appendChild(el('span', 'gli-tex-dims', `${w} × ${h}`));
+
+        previewWrap.appendChild(previewBar);
         detail.appendChild(previewWrap);
       }
 
@@ -1617,12 +1669,27 @@ export class InspectorWindow {
           a.href = url;
           a.target = '_blank';
           a.rel = 'noopener';
-          a.textContent = url;
-          a.title = `Open ${url} in a new tab`;
+          // Short display for long dataURLs
+          const display = url.length > 80 ? url.slice(0, 77) + '…' : url;
+          a.textContent = display;
+          a.title = url.startsWith('data:') ? 'Click to open data URL in new tab' : url;
           r.appendChild(a);
           if (width && height) {
             r.appendChild(el('span', 'gli-tex-dims', ` ${width}×${height}`));
           }
+          // Also add a download button for each source
+          const dl = el('button', 'gli-tbtn gli-inline-btn', '⬇');
+          dl.title = `Download ${kind.toLowerCase()}`;
+          dl.addEventListener('click', (e) => {
+            e.preventDefault();
+            const a2 = document.createElement('a');
+            a2.href = url;
+            a2.download = `${kind.toLowerCase()}${width && height ? `_${width}x${height}` : ''}`;
+            document.body.appendChild(a2);
+            a2.click();
+            a2.remove();
+          });
+          r.appendChild(dl);
           sourceWrap.appendChild(r);
         }
         detail.appendChild(sourceWrap);
