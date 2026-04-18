@@ -367,43 +367,19 @@ export class InspectorWindow {
     this._frameInfo = document.createElement('span');
     this._frameInfo.style.display = 'none';
 
-    // Tab visibility settings (gear icon → popover with checkboxes)
+    // Persist-backed settings used by the menu
     this._tabVisibility = this._loadTabVisibility();
-    const gearBtn = this._addToolbarBtn(toolbar, '\u2699', 'Show/hide tabs', (e) => {
-      e.stopPropagation();
-      this._toggleTabsMenu(gearBtn);
-    });
-    gearBtn.classList.add('gli-gear-btn');
-
-    // Theme toggle button (persists across reloads)
     this._theme = localStorage.getItem('gli-theme') || 'dark';
-    const themeBtn = this._addToolbarBtn(toolbar, this._theme === 'dark' ? '\u2600' : '\u263D',
-      'Toggle light/dark theme', () => {
-        this.setTheme(this._theme === 'dark' ? 'light' : 'dark');
-        themeBtn.textContent = this._theme === 'dark' ? '\u2600' : '\u263D';
-      });
-    themeBtn.classList.add('gli-theme-btn');
-
-    // Font size controls (persists across reloads)
-    const fontGroup = el('div', 'gli-font-group');
     this._fontSize = parseInt(localStorage.getItem('gli-font-size') || '16', 10) || 16;
     this._fontSize = Math.max(9, Math.min(24, this._fontSize));
-    this._fontSizeLabel = el('span', 'gli-font-label', `${this._fontSize}px`);
-    this._addToolbarBtn(fontGroup, 'A-', 'Decrease font size', () => this.setFontSize(this._fontSize - 1));
-    fontGroup.appendChild(this._fontSizeLabel);
-    this._addToolbarBtn(fontGroup, 'A+', 'Increase font size', () => this.setFontSize(this._fontSize + 1));
-    toolbar.appendChild(fontGroup);
 
-    // Dock controls
-    const dockGroup = el('div', 'gli-dock-group');
-    this._addToolbarBtn(dockGroup, '\u2B05', 'Dock left', () => this.setDock('left'));
-    this._addToolbarBtn(dockGroup, '\u2B06', 'Dock top', () => this.setDock('top'));
-    this._addToolbarBtn(dockGroup, '\u2B07', 'Dock bottom', () => this.setDock('bottom'));
-    this._addToolbarBtn(dockGroup, '\u2B95', 'Dock right', () => this.setDock('right'));
-    this._addToolbarBtn(dockGroup, '\u2750', 'Detach', () => this.setDock('float'));
-    this._addToolbarBtn(dockGroup, '\u26F6', 'Maximize (fill viewport)', () => this.setDock('max'));
-    this._addToolbarBtn(dockGroup, '\u29C9', 'Open in new window', () => this._popOutWindow());
-    toolbar.appendChild(dockGroup);
+    // Single three-dot (kebab) menu button that contains everything:
+    // dock positions, theme toggle, font size, tab visibility.
+    const menuBtn = this._addToolbarBtn(toolbar, '\u22EE', 'Inspector menu', (e) => {
+      e.stopPropagation();
+      this._toggleMainMenu(menuBtn);
+    });
+    menuBtn.classList.add('gli-menu-btn');
 
     root.appendChild(toolbar);
 
@@ -471,17 +447,92 @@ export class InspectorWindow {
     }
   }
 
-  /** Show a popover listing all tabs with checkboxes to toggle visibility. */
-  _toggleTabsMenu(anchor) {
-    // Close if already open
-    if (this._tabsMenu && this._tabsMenu.parentNode) {
-      this._tabsMenu.remove();
-      this._tabsMenu = null;
+  /**
+   * Show a comprehensive popover menu — Chrome-style — containing:
+   * Dock positions, Theme, Font size, and Tab visibility.
+   */
+  _toggleMainMenu(anchor) {
+    if (this._mainMenu && this._mainMenu.parentNode) {
+      this._mainMenu.remove();
+      this._mainMenu = null;
       return;
     }
-    const menu = el('div', 'gli-gear-menu');
-    menu.appendChild(el('div', 'gli-gear-title', 'Show tabs'));
+    const menu = el('div', 'gli-gear-menu gli-main-menu');
 
+    // ── Dock side section ─────────────────────────────────────────────
+    menu.appendChild(el('div', 'gli-gear-title', 'Dock side'));
+    const dockRow = el('div', 'gli-menu-dock-row');
+    const dockOptions = [
+      { pos: 'left',   icon: '\u2B05', label: 'Left' },
+      { pos: 'top',    icon: '\u2B06', label: 'Top' },
+      { pos: 'bottom', icon: '\u2B07', label: 'Bottom' },
+      { pos: 'right',  icon: '\u2B95', label: 'Right' },
+      { pos: 'float',  icon: '\u2750', label: 'Detach' },
+      { pos: 'max',    icon: '\u26F6', label: 'Maximize' },
+    ];
+    for (const { pos, icon, label } of dockOptions) {
+      const btn = el('button', 'gli-menu-dock-btn' + (this._dockPos === pos ? ' active' : ''), icon);
+      btn.title = label;
+      btn.addEventListener('click', () => {
+        this.setDock(pos);
+        menu.querySelectorAll('.gli-menu-dock-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+      dockRow.appendChild(btn);
+    }
+    // Pop-out is a separate row because it opens an actual window
+    const popBtn = el('button', 'gli-menu-dock-btn', '\u29C9');
+    popBtn.title = 'Open in new window';
+    popBtn.addEventListener('click', () => { this._popOutWindow(); menu.remove(); this._mainMenu = null; });
+    dockRow.appendChild(popBtn);
+    menu.appendChild(dockRow);
+
+    // ── Theme section ─────────────────────────────────────────────────
+    menu.appendChild(el('div', 'gli-menu-divider'));
+    const themeRow = el('div', 'gli-menu-item-row');
+    themeRow.appendChild(el('span', 'gli-menu-label', 'Theme'));
+    const themeGroup = el('div', 'gli-menu-seg');
+    const darkBtn = el('button', 'gli-menu-seg-btn' + (this._theme === 'dark' ? ' active' : ''), '\u2600 Dark');
+    darkBtn.addEventListener('click', () => {
+      this.setTheme('dark');
+      darkBtn.classList.add('active');
+      lightBtn.classList.remove('active');
+    });
+    const lightBtn = el('button', 'gli-menu-seg-btn' + (this._theme === 'light' ? ' active' : ''), '\u263D Light');
+    lightBtn.addEventListener('click', () => {
+      this.setTheme('light');
+      lightBtn.classList.add('active');
+      darkBtn.classList.remove('active');
+    });
+    themeGroup.appendChild(darkBtn);
+    themeGroup.appendChild(lightBtn);
+    themeRow.appendChild(themeGroup);
+    menu.appendChild(themeRow);
+
+    // ── Font size section ─────────────────────────────────────────────
+    const fontRow = el('div', 'gli-menu-item-row');
+    fontRow.appendChild(el('span', 'gli-menu-label', 'Font size'));
+    const fontGroup = el('div', 'gli-menu-seg');
+    const minusBtn = el('button', 'gli-menu-seg-btn', 'A-');
+    const fontLabel = el('span', 'gli-menu-font-label', `${this._fontSize}px`);
+    const plusBtn = el('button', 'gli-menu-seg-btn', 'A+');
+    minusBtn.addEventListener('click', () => {
+      this.setFontSize(this._fontSize - 1);
+      fontLabel.textContent = `${this._fontSize}px`;
+    });
+    plusBtn.addEventListener('click', () => {
+      this.setFontSize(this._fontSize + 1);
+      fontLabel.textContent = `${this._fontSize}px`;
+    });
+    fontGroup.appendChild(minusBtn);
+    fontGroup.appendChild(fontLabel);
+    fontGroup.appendChild(plusBtn);
+    fontRow.appendChild(fontGroup);
+    menu.appendChild(fontRow);
+
+    // ── Tab visibility section ────────────────────────────────────────
+    menu.appendChild(el('div', 'gli-menu-divider'));
+    menu.appendChild(el('div', 'gli-gear-title', 'Show tabs'));
     for (const t of this._tabs) {
       const row = el('label', 'gli-gear-row');
       const chk = document.createElement('input');
@@ -496,37 +547,32 @@ export class InspectorWindow {
       row.appendChild(document.createTextNode(' ' + t.name));
       menu.appendChild(row);
     }
-
-    // Footer: Show all / Hide all
     const footer = el('div', 'gli-gear-footer');
     const showAll = el('button', 'gli-tbtn', 'Show all');
     showAll.addEventListener('click', () => {
       for (const t of this._tabs) this._tabVisibility[t.name] = true;
       this._saveTabVisibility();
       this._applyTabVisibility();
-      this._tabsMenu?.remove();
-      this._tabsMenu = null;
+      menu.remove();
+      this._mainMenu = null;
     });
     footer.appendChild(showAll);
     menu.appendChild(footer);
 
-    // Position below the anchor button, right-aligned so it doesn't spill
-    // off the right edge (the gear sits in the right cluster of the toolbar).
+    // Position
     const rect = anchor.getBoundingClientRect();
     const winRect = this.container.getBoundingClientRect();
     menu.style.position = 'absolute';
-    // Right edge of menu aligns with right edge of anchor
     menu.style.right = Math.max(0, winRect.right - rect.right) + 'px';
     menu.style.top = (rect.bottom - winRect.top + 4) + 'px';
 
     this.container.appendChild(menu);
-    this._tabsMenu = menu;
+    this._mainMenu = menu;
 
-    // Close on outside click
     const onDoc = (ev) => {
       if (!menu.contains(ev.target) && ev.target !== anchor) {
         menu.remove();
-        this._tabsMenu = null;
+        this._mainMenu = null;
         document.removeEventListener('mousedown', onDoc);
       }
     };

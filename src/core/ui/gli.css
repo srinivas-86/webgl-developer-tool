@@ -143,7 +143,84 @@
   padding: 3px 6px;
 }
 
-/* Gear icon and popover menu */
+/* Three-dot kebab menu button + popover */
+.gli-menu-btn {
+  font-size: 1.33em !important;
+  font-weight: bold;
+  min-width: 28px !important;
+  padding: 0px 8px !important;
+  line-height: 1;
+}
+.gli-main-menu {
+  min-width: 260px;
+}
+.gli-menu-dock-row {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.gli-menu-dock-btn {
+  flex: 1;
+  background: var(--gli-bg2);
+  color: var(--gli-text);
+  border: 1px solid var(--gli-border);
+  padding: 6px 4px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 1em;
+  font-family: var(--gli-font);
+}
+.gli-menu-dock-btn:hover { background: var(--gli-bg3); }
+.gli-menu-dock-btn.active {
+  background: var(--gli-accent);
+  color: var(--gli-bg);
+  border-color: var(--gli-accent);
+}
+.gli-menu-divider {
+  border-top: 1px solid var(--gli-border);
+  margin: 8px 0;
+}
+.gli-menu-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+}
+.gli-menu-label {
+  color: var(--gli-text);
+  font-size: 0.92em;
+}
+.gli-menu-seg {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+.gli-menu-seg-btn {
+  background: var(--gli-bg2);
+  border: 1px solid var(--gli-border);
+  color: var(--gli-text);
+  padding: 3px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-family: var(--gli-font);
+  font-size: 0.92em;
+}
+.gli-menu-seg-btn:hover { background: var(--gli-bg3); }
+.gli-menu-seg-btn.active {
+  background: var(--gli-accent);
+  color: var(--gli-bg);
+  border-color: var(--gli-accent);
+}
+.gli-menu-font-label {
+  color: var(--gli-text-dim);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.83em;
+  padding: 0 8px;
+  min-width: 36px;
+  text-align: center;
+}
+
+/* Gear icon and popover menu (legacy — retained for other popovers) */
 .gli-gear-btn {
   font-size: 1em !important;
   min-width: 28px !important;
