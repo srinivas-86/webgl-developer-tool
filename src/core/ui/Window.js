@@ -2054,17 +2054,72 @@ export class InspectorWindow {
           dataContainer.innerHTML = '';
           const floats = new Float32Array(p.data.buffer, p.data.byteOffset, Math.floor(p.data.byteLength / 4));
           const tbl = el('table', 'gli-data-tbl');
-          const stride = 4; // Show 4 floats per row
-          for (let i = 0; i < Math.min(floats.length, 256); i += stride) {
-            const tr = document.createElement('tr');
-            tr.appendChild(el('td', 'gli-data-idx', String(i)));
-            for (let j = 0; j < stride && i + j < floats.length; j++) {
-              tr.appendChild(el('td', 'gli-data-val', floats[i + j].toFixed(4)));
+
+          // If we have a detected structure, lay rows out by stride/attribute
+          // groups so each row is one vertex.
+          const sortedAttribs = structure.attribs.length
+            ? structure.attribs.slice().sort((a, b) => a.offset - b.offset)
+            : null;
+          const strideBytes = sortedAttribs?.[0]?.stride || 0;
+          const useStructure = sortedAttribs && strideBytes > 0 && strideBytes % 4 === 0;
+
+          if (useStructure) {
+            const strideFloats = strideBytes / 4;
+            // Header row: show attribute names / offsets
+            const hdr = document.createElement('tr');
+            hdr.appendChild(el('th', 'gli-data-idx', 'byte'));
+            for (const a of sortedAttribs) {
+              for (let k = 0; k < a.size; k++) {
+                const label = `#${a.index}${a.size > 1 ? `[${k}]` : ''}`;
+                const th = el('th', 'gli-data-val gli-data-attr-head', label);
+                if (k === 0) th.classList.add('gli-attr-start');
+                hdr.appendChild(th);
+              }
             }
-            tbl.appendChild(tr);
-          }
-          if (floats.length > 256) {
-            tbl.appendChild(row('', `... ${floats.length - 256} more values`));
+            tbl.appendChild(hdr);
+
+            const maxVertices = Math.min(64, Math.floor(floats.length / strideFloats));
+            for (let v = 0; v < maxVertices; v++) {
+              const baseByte = v * strideBytes;
+              const tr = document.createElement('tr');
+              tr.appendChild(el('td', 'gli-data-idx', String(baseByte)));
+              for (const a of sortedAttribs) {
+                const attrFloatOffset = (v * strideBytes + a.offset) / 4;
+                for (let k = 0; k < a.size; k++) {
+                  const val = floats[attrFloatOffset + k];
+                  const td = el('td', 'gli-data-val', val != null ? val.toFixed(4) : '-');
+                  if (k === 0) td.classList.add('gli-attr-start');
+                  tr.appendChild(td);
+                }
+              }
+              tbl.appendChild(tr);
+            }
+            if (Math.floor(floats.length / strideFloats) > maxVertices) {
+              const remaining = Math.floor(floats.length / strideFloats) - maxVertices;
+              const tr = document.createElement('tr');
+              const td = el('td', 'gli-data-note', `… ${remaining} more vertices`);
+              td.colSpan = hdr.children.length;
+              tr.appendChild(td);
+              tbl.appendChild(tr);
+            }
+          } else {
+            // Fallback: 4 floats per row
+            const stride = 4;
+            for (let i = 0; i < Math.min(floats.length, 256); i += stride) {
+              const tr = document.createElement('tr');
+              tr.appendChild(el('td', 'gli-data-idx', String(i)));
+              for (let j = 0; j < stride && i + j < floats.length; j++) {
+                tr.appendChild(el('td', 'gli-data-val', floats[i + j].toFixed(4)));
+              }
+              tbl.appendChild(tr);
+            }
+            if (floats.length > 256) {
+              const tr = document.createElement('tr');
+              const td = el('td', 'gli-data-note', `… ${floats.length - 256} more values`);
+              td.colSpan = stride + 1;
+              tr.appendChild(td);
+              tbl.appendChild(tr);
+            }
           }
           dataContainer.appendChild(tbl);
         };

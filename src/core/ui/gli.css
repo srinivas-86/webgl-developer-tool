@@ -1065,6 +1065,25 @@
 .gli-data-val {
   color: var(--gli-text);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* Visual separator between attribute groups in stride-aware view */
+.gli-attr-start {
+  border-left: 2px solid var(--gli-border);
+  padding-left: 10px !important;
+}
+.gli-data-attr-head {
+  color: var(--gli-accent) !important;
+  background: var(--gli-bg2);
+  font-weight: normal;
+  font-size: 0.83em;
+  text-align: center !important;
+}
+.gli-data-note {
+  color: var(--gli-text-dim);
+  font-style: italic;
+  text-align: center;
+  padding: 6px;
 }
 .gli-hex {
   font-size: 0.83em;
