@@ -1280,7 +1280,25 @@ export class InspectorWindow {
         row.appendChild(el('span', 'gli-console-time', (e.time / 1000).toFixed(2) + 's'));
         row.appendChild(el('span', 'gli-console-level', e.level.toUpperCase()));
         row.appendChild(el('span', 'gli-console-source', e.source));
-        row.appendChild(el('span', 'gli-console-msg', e.message));
+
+        const msgCell = el('span', 'gli-console-msg');
+        msgCell.appendChild(document.createTextNode(e.message));
+
+        // Source-location link to user code (parsed from captured stack)
+        if (e.userFrame) {
+          const { fn, url, line, col } = e.userFrame;
+          const link = document.createElement('a');
+          link.className = 'gli-console-src';
+          link.href = `${url}:${line}:${col}`;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.textContent = ` ← ${this._shortUrl(url)}:${line}:${col}`;
+          link.title = `${fn} at ${url}:${line}:${col}\nClick to open source in a new tab`;
+          msgCell.appendChild(link);
+        }
+
+        row.appendChild(msgCell);
+
         if (g.count > 1) {
           const cnt = el('span', 'gli-console-count-badge', `×${g.count}`);
           cnt.title = `This message repeated ${g.count} times`;

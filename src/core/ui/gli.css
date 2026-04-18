@@ -681,6 +681,14 @@
   text-transform: uppercase;
 }
 .gli-console-msg { color: var(--gli-text); }
+.gli-console-src {
+  color: var(--gli-link);
+  text-decoration: none;
+  margin-left: 8px;
+  font-size: 0.83em;
+  cursor: pointer;
+}
+.gli-console-src:hover { text-decoration: underline; }
 .gli-console-count-badge {
   background: var(--gli-bg3);
   color: var(--gli-text);
