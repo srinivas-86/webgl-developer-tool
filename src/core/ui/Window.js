@@ -2314,29 +2314,121 @@ export class InspectorWindow {
         : (p.shaderType ? enumToString(p.shaderType) : 'Unknown');
       props.appendChild(row('Type', typeLabel));
 
-      // Compile status from replay GL if available
-      const gl = this._replayGL;
-      const mirror = resource.mirror?.target;
-      if (gl && mirror) {
+      // Compile status — prefer the RAW (host) GL context since the user
+      // edits apply to the running app, not the replay mirror.
+      const hostGL = this._context?.rawgl;
+      const hostTarget = resource.target;
+      let compileOK = null;
+      let infoLog = '';
+      if (hostGL && hostTarget) {
         try {
-          const ok = gl.getShaderParameter(mirror, gl.COMPILE_STATUS);
-          props.appendChild(row('COMPILE_STATUS', ok ? 'true' : 'false'));
-          const info = gl.getShaderInfoLog(mirror);
-          if (info) props.appendChild(row('Info log', info));
+          compileOK = !!hostGL.getShaderParameter(hostTarget, hostGL.COMPILE_STATUS);
+          infoLog = hostGL.getShaderInfoLog(hostTarget) || '';
         } catch { /* ignore */ }
       }
-
+      props.appendChild(row('COMPILE_STATUS', compileOK == null ? 'unknown' : (compileOK ? 'true' : 'false')));
+      if (infoLog) props.appendChild(row('Info log', infoLog));
       if (p.source != null) {
         props.appendChild(row('Source length', `${p.source.length} chars`));
       }
       detail.appendChild(props);
 
-      // Source code with GLSL highlighting
-      if (p.source) {
-        detail.appendChild(el('h3', null, 'Source'));
-        const pre = el('pre', 'gli-shader-src');
-        pre.innerHTML = highlightGLSL(p.source);
-        detail.appendChild(pre);
+      // Editable source with Apply / Revert controls
+      if (p.source != null) {
+        const editHeader = el('h3', null, 'Source');
+        detail.appendChild(editHeader);
+
+        const editorWrap = el('div', 'gli-shader-editor');
+        const textarea = document.createElement('textarea');
+        textarea.className = 'gli-shader-ta';
+        textarea.spellcheck = false;
+        textarea.value = p.source;
+        // Dynamic row count based on content
+        textarea.rows = Math.min(40, Math.max(10, p.source.split('\n').length + 1));
+        editorWrap.appendChild(textarea);
+
+        const controls = el('div', 'gli-shader-controls');
+        const applyBtn = el('button', 'gli-tbtn', '✓ Apply & Recompile');
+        applyBtn.title = 'Replace shader source, recompile, and relink all programs using it';
+        const revertBtn = el('button', 'gli-tbtn', '↺ Revert');
+        revertBtn.title = 'Restore the original source';
+        const statusMsg = el('span', 'gli-shader-status');
+
+        const originalSource = p.source;
+        const setStatus = (text, kind) => {
+          statusMsg.textContent = text;
+          statusMsg.className = 'gli-shader-status' + (kind ? ' gli-shader-status-' + kind : '');
+        };
+
+        revertBtn.addEventListener('click', () => {
+          textarea.value = originalSource;
+          setStatus('Reverted to original.', 'info');
+        });
+
+        applyBtn.addEventListener('click', () => {
+          const newSrc = textarea.value;
+          if (!hostGL || !hostTarget) {
+            setStatus('No GL context — cannot apply.', 'err');
+            return;
+          }
+          try {
+            // 1. Update shader source on the host context
+            hostGL.shaderSource(hostTarget, newSrc);
+            hostGL.compileShader(hostTarget);
+            const ok = hostGL.getShaderParameter(hostTarget, hostGL.COMPILE_STATUS);
+            const log = hostGL.getShaderInfoLog(hostTarget) || '';
+            if (!ok) {
+              // Revert GL-side to avoid leaving a broken shader
+              hostGL.shaderSource(hostTarget, originalSource);
+              hostGL.compileShader(hostTarget);
+              setStatus('Compile error: ' + log, 'err');
+              return;
+            }
+            // 2. Relink every program that uses this shader
+            const programs = [];
+            for (const r of this._context.resources.resources) {
+              if (r.type === 'Program' && r.status === 0 && r.shaders?.includes(hostTarget)) {
+                programs.push(r);
+              }
+            }
+            const relinked = [];
+            for (const prog of programs) {
+              hostGL.linkProgram(prog.target);
+              const linked = hostGL.getProgramParameter(prog.target, hostGL.LINK_STATUS);
+              if (!linked) {
+                const perr = hostGL.getProgramInfoLog(prog.target);
+                setStatus(`Link failed on ${prog.getName()}: ${perr}`, 'err');
+                // Revert
+                hostGL.shaderSource(hostTarget, originalSource);
+                hostGL.compileShader(hostTarget);
+                hostGL.linkProgram(prog.target);
+                return;
+              }
+              relinked.push(prog.getName());
+            }
+            // 3. Update the captured parameters so the inspector reflects the change
+            resource.currentVersion.setParameters({ source: newSrc });
+            setStatus(`✓ Recompiled & relinked ${relinked.length} program(s): ${relinked.join(', ') || '(none)'}`, 'ok');
+          } catch (e) {
+            setStatus('Exception: ' + e.message, 'err');
+          }
+        });
+
+        controls.appendChild(applyBtn);
+        controls.appendChild(revertBtn);
+        controls.appendChild(statusMsg);
+        editorWrap.appendChild(controls);
+        detail.appendChild(editorWrap);
+
+        // Live syntax-highlighted preview (below the editor, read-only)
+        detail.appendChild(el('h3', null, 'Preview (highlighted)'));
+        const preview = el('pre', 'gli-shader-src');
+        preview.innerHTML = highlightGLSL(p.source);
+        detail.appendChild(preview);
+        // Update preview as user types
+        textarea.addEventListener('input', () => {
+          preview.innerHTML = highlightGLSL(textarea.value);
+        });
       }
 
       // Programs that use this shader
