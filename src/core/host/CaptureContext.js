@@ -196,13 +196,12 @@ function wrapFunction(context, functionName) {
     // POST
     if (call) {
       let stack = null;
-      // Capture stack on error always; capture on every call when
-      // collectStackTraces is enabled (opt-in, ~2x capture overhead).
-      if (error !== gl.NO_ERROR || Settings.collectStackTraces) {
-        try {
-          stack = new Error().stack;
-        } catch {}
-      }
+      // Always capture a JS stack trace — powers the clickable
+      // source-location links in the Console tab and the Stack Trace
+      // section on each call in the Trace detail panel.
+      try {
+        stack = new Error().stack;
+      } catch {}
       call.complete(result, error, stack);
     }
 

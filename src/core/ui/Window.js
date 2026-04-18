@@ -372,23 +372,6 @@ export class InspectorWindow {
     redundantToggle.appendChild(this._redundantCountEl);
     toolbar.appendChild(redundantToggle);
 
-    // Capture-stacks toggle — records a call stack for every GL call in
-    // the next captured frame. Off by default because it ~2x's capture time.
-    const stackToggle = el('label', 'gli-toggle');
-    const stackChk = document.createElement('input');
-    stackChk.type = 'checkbox';
-    stackChk.checked = false;
-    stackChk.addEventListener('change', () => {
-      // Lazy import to avoid circular deps at module load time.
-      import('../shared/Settings.js').then(({ Settings }) => {
-        Settings.collectStackTraces = stackChk.checked;
-      });
-    });
-    stackToggle.title = 'Capture a JS stack for every GL call (slower). On next capture.';
-    stackToggle.appendChild(stackChk);
-    stackToggle.appendChild(document.createTextNode(' JS Stacks'));
-    toolbar.appendChild(stackToggle);
-
     this._callCounter = el('span', 'gli-call-counter');
     toolbar.appendChild(this._callCounter);
 

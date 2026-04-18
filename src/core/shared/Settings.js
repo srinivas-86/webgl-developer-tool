@@ -8,7 +8,7 @@ const DEFAULTS = Object.freeze({
   hotkeyToggleUI: 'F11',
   popoutInspector: false,
   showStackTraces: true,
-  collectStackTraces: false, // expensive; off by default
+  collectStackTraces: true, // always on — needed for clickable error source links
   highlightRedundant: true,
   uiTheme: 'dark',
   traceLimit: 50000,
