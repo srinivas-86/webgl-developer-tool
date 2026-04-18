@@ -788,20 +788,27 @@ export class InspectorWindow {
       Renderbuffer: 'Renderbuffers',
     };
     const tabName = tabMap[type];
-    if (tabName) {
-      this.selectTab(tabName);
-      // Select the resource in the list
-      requestAnimationFrame(() => {
-        const items = this.container.querySelectorAll('.gli-res-item');
-        for (const item of items) {
-          if (item.textContent.includes(r.getName())) {
-            item.click();
-            item.scrollIntoView({ block: 'nearest' });
-            break;
-          }
+    if (!tabName) return;
+    this.selectTab(tabName);
+    // Select the resource in the now-active list. Search only within the
+    // active tab's content to avoid matching Program items that include
+    // "VS: [Shader N]" in their textContent.
+    requestAnimationFrame(() => {
+      const activeContent = this.container.querySelector('.gli-tab-content.active');
+      if (!activeContent) return;
+      const items = activeContent.querySelectorAll('.gli-res-item');
+      const targetName = r.getName();
+      for (const item of items) {
+        // Match against just the primary name element to avoid false positives
+        const nameEl = item.querySelector('.gli-res-name');
+        const nameText = nameEl?.textContent || item.textContent;
+        if (nameText === targetName || nameText.trim() === targetName) {
+          item.click();
+          item.scrollIntoView({ block: 'nearest' });
+          return;
         }
-      });
-    }
+      }
+    });
   }
 
   _buildTrace(container) {
