@@ -2173,41 +2173,92 @@ export class InspectorWindow {
     this._buildResourceTab(container, 'Program', (detail, resource, version) => {
       const p = version.parameters || {};
 
+      // Status info queried from the replay GL (if mirrored)
+      const gl = this._replayGL;
+      const mirror = resource.mirror?.target;
+      let linkStatus = p.linked;
+      let validateStatus = false;
+      let deleteStatus = false;
+      let activeUniforms = resource.uniformInfos?.length || 0;
+      let activeAttribs = resource.attribInfos?.length || 0;
+      if (gl && mirror) {
+        try {
+          linkStatus = !!gl.getProgramParameter(mirror, gl.LINK_STATUS);
+          gl.validateProgram(mirror);
+          validateStatus = !!gl.getProgramParameter(mirror, gl.VALIDATE_STATUS);
+          deleteStatus = !!gl.getProgramParameter(mirror, gl.DELETE_STATUS);
+          activeUniforms = gl.getProgramParameter(mirror, gl.ACTIVE_UNIFORMS);
+          activeAttribs = gl.getProgramParameter(mirror, gl.ACTIVE_ATTRIBUTES);
+        } catch { /* ignore */ }
+      }
+
       detail.appendChild(el('h3', null, 'Info'));
       const props = el('div', 'gli-props');
-      props.appendChild(row('Linked', p.linked ? 'Yes' : 'No'));
+      props.appendChild(row('LINK_STATUS', linkStatus ? 'true' : 'false'));
+      props.appendChild(row('VALIDATE_STATUS', validateStatus ? 'true' : 'false'));
+      props.appendChild(row('DELETE_STATUS', deleteStatus ? 'true' : 'false'));
+      props.appendChild(row('ACTIVE_UNIFORMS', String(activeUniforms)));
+      props.appendChild(row('ACTIVE_ATTRIBUTES', String(activeAttribs)));
       detail.appendChild(props);
 
-      // Attributes
-      if (resource.attribInfos?.length) {
-        detail.appendChild(el('h3', null, 'Attributes'));
-        const tbl = el('table', 'gli-attr-tbl');
+      // Gather last-set uniform values from the captured frame
+      const lastUniformCall = new Map(); // name → last uniform* call for this program
+      if (this.currentFrame) {
+        let curProg = this.currentFrame.initialState?.parameters?.[0x8B8D /* CURRENT_PROGRAM */]?.trackedObject || null;
+        for (const call of this.currentFrame.calls) {
+          if (call.name === 'useProgram') {
+            curProg = call.args[0]?.trackedObject || call.args[0] || null;
+            continue;
+          }
+          if (call.name.startsWith('uniform') && call.name !== 'uniformBlockBinding') {
+            const loc = call.args[0];
+            const uName = loc?.sourceUniformName;
+            const prog = loc?.sourceProgram || curProg;
+            if (prog === resource && uName) {
+              lastUniformCall.set(uName, call);
+            }
+          }
+        }
+      }
+
+      // Uniforms table (ordinal, name, size, type, value)
+      if (resource.uniformInfos?.length) {
+        detail.appendChild(el('h3', null, 'Uniforms'));
+        const tbl = el('table', 'gli-attr-tbl gli-prog-uniform-tbl');
         const hdr = document.createElement('tr');
-        for (const h of ['Location', 'Name', 'Type', 'Size']) hdr.appendChild(el('th', null, h));
+        for (const h of ['ordinal', 'uniform name', 'size', 'type', 'value'])
+          hdr.appendChild(el('th', null, h));
         tbl.appendChild(hdr);
-        for (const a of resource.attribInfos) {
+        for (const u of resource.uniformInfos) {
           const tr = document.createElement('tr');
-          tr.appendChild(el('td', null, String(a.loc)));
-          tr.appendChild(el('td', 'gli-name', a.name));
-          tr.appendChild(el('td', null, enumToString(a.type)));
-          tr.appendChild(el('td', null, String(a.size)));
+          tr.appendChild(el('td', 'gli-u-sets', String(u.index != null ? u.index : '-')));
+          tr.appendChild(el('td', 'gli-name', u.name));
+          tr.appendChild(el('td', null, String(u.size)));
+          tr.appendChild(el('td', null, enumToString(u.type)));
+          // Value cell
+          const valTd = document.createElement('td');
+          const last = lastUniformCall.get(u.name) || lastUniformCall.get(u.name.replace(/\[\d+\]$/, ''));
+          if (last) valTd.appendChild(this._renderUniformValue(last));
+          tr.appendChild(valTd);
           tbl.appendChild(tr);
         }
         detail.appendChild(tbl);
       }
 
-      // Uniforms
-      if (resource.uniformInfos?.length) {
-        detail.appendChild(el('h3', null, 'Uniforms'));
+      // Attributes table (ordinal, name, size, type)
+      if (resource.attribInfos?.length) {
+        detail.appendChild(el('h3', null, 'Attributes'));
         const tbl = el('table', 'gli-attr-tbl');
         const hdr = document.createElement('tr');
-        for (const h of ['Name', 'Type', 'Size']) hdr.appendChild(el('th', null, h));
+        for (const h of ['ordinal', 'attribute name', 'size', 'type'])
+          hdr.appendChild(el('th', null, h));
         tbl.appendChild(hdr);
-        for (const u of resource.uniformInfos) {
+        for (const a of resource.attribInfos) {
           const tr = document.createElement('tr');
-          tr.appendChild(el('td', 'gli-name', u.name));
-          tr.appendChild(el('td', null, enumToString(u.type)));
-          tr.appendChild(el('td', null, String(u.size)));
+          tr.appendChild(el('td', 'gli-u-sets', String(a.index != null ? a.index : a.loc)));
+          tr.appendChild(el('td', 'gli-name', a.name));
+          tr.appendChild(el('td', null, String(a.size)));
+          tr.appendChild(el('td', null, enumToString(a.type)));
           tbl.appendChild(tr);
         }
         detail.appendChild(tbl);
