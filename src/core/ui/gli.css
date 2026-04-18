@@ -126,6 +126,27 @@
   padding: 3px 6px;
 }
 
+/* Font size controls */
+.gli-font-group {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  margin-left: 6px;
+}
+.gli-font-group .gli-tbtn {
+  min-width: 24px;
+  padding: 3px 6px;
+  font-weight: bold;
+  font-size: 11px;
+}
+.gli-font-label {
+  color: var(--gli-text-dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  min-width: 30px;
+  text-align: center;
+}
+
 /* ── Toolbar ─────────────────────────────────────────────────────────── */
 .gli-toolbar {
   display: flex;

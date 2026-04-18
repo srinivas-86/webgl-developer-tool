@@ -366,6 +366,16 @@ export class InspectorWindow {
     this._frameInfo = el('span', 'gli-frame-info');
     toolbar.appendChild(this._frameInfo);
 
+    // Font size controls (persists across reloads)
+    const fontGroup = el('div', 'gli-font-group');
+    this._fontSize = parseInt(localStorage.getItem('gli-font-size') || '12', 10) || 12;
+    this._fontSize = Math.max(9, Math.min(20, this._fontSize));
+    this._fontSizeLabel = el('span', 'gli-font-label', `${this._fontSize}px`);
+    this._addToolbarBtn(fontGroup, 'A-', 'Decrease font size', () => this.setFontSize(this._fontSize - 1));
+    fontGroup.appendChild(this._fontSizeLabel);
+    this._addToolbarBtn(fontGroup, 'A+', 'Increase font size', () => this.setFontSize(this._fontSize + 1));
+    toolbar.appendChild(fontGroup);
+
     // Dock controls
     const dockGroup = el('div', 'gli-dock-group');
     this._addToolbarBtn(dockGroup, '\u2B05', 'Dock left', () => this.setDock('left'));
@@ -405,6 +415,19 @@ export class InspectorWindow {
     // Restore saved dock position
     const savedDock = (() => { try { return localStorage.getItem('gli-dock'); } catch { return null; } })();
     this.setDock(savedDock || 'bottom');
+
+    // Apply saved font size
+    this.setFontSize(this._fontSize);
+  }
+
+  /** Set the inspector's base font size (clamped 9..20). */
+  setFontSize(px) {
+    px = Math.max(9, Math.min(20, px | 0));
+    this._fontSize = px;
+    this.container.style.setProperty('--gli-font-size', px + 'px');
+    this.container.style.fontSize = px + 'px';
+    if (this._fontSizeLabel) this._fontSizeLabel.textContent = `${px}px`;
+    try { localStorage.setItem('gli-font-size', String(px)); } catch {}
   }
 
   /** Set dock position: 'left', 'top', 'bottom', 'right', 'float', or 'max'. */
