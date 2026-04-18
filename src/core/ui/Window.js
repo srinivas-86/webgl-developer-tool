@@ -373,13 +373,18 @@ export class InspectorWindow {
     this._fontSize = parseInt(localStorage.getItem('gli-font-size') || '16', 10) || 16;
     this._fontSize = Math.max(9, Math.min(24, this._fontSize));
 
-    // Single three-dot (kebab) menu button that contains everything:
+    // Single gear menu button that contains everything:
     // dock positions, theme toggle, font size, tab visibility.
-    const menuBtn = this._addToolbarBtn(toolbar, '\u22EE', 'Inspector menu', (e) => {
+    const menuBtn = this._addToolbarBtn(toolbar, '\u2699', 'Inspector settings', (e) => {
       e.stopPropagation();
       this._toggleMainMenu(menuBtn);
     });
     menuBtn.classList.add('gli-menu-btn');
+
+    // Close button — hides the inspector (can be re-opened via the Inspector
+    // host button or F11).
+    const closeBtn = this._addToolbarBtn(toolbar, '\u2715', 'Close inspector (F11)', () => this.hide());
+    closeBtn.classList.add('gli-close-btn');
 
     root.appendChild(toolbar);
 

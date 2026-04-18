@@ -143,14 +143,26 @@
   padding: 3px 6px;
 }
 
-/* Three-dot kebab menu button + popover */
+/* Gear menu button + popover */
 .gli-menu-btn {
-  font-size: 1.33em !important;
-  font-weight: bold;
+  font-size: 1.17em !important;
   min-width: 28px !important;
-  padding: 0px 8px !important;
+  padding: 2px 8px !important;
   line-height: 1;
   margin-left: auto;  /* push to far right of the toolbar */
+}
+
+/* Close button */
+.gli-close-btn {
+  font-size: 1em !important;
+  min-width: 28px !important;
+  padding: 2px 8px !important;
+  line-height: 1;
+}
+.gli-close-btn:hover {
+  background: var(--gli-error) !important;
+  color: var(--gli-bg) !important;
+  border-color: var(--gli-error) !important;
 }
 .gli-main-menu {
   min-width: 260px;
