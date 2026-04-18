@@ -340,6 +340,18 @@
 }
 
 /* ── Trace tab ───────────────────────────────────────────────────────── */
+.gli-tab-content[data-tab="Trace"] {
+  flex-direction: column !important;
+}
+.gli-trace-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--gli-bg2);
+  border-bottom: 1px solid var(--gli-border);
+  flex-shrink: 0;
+}
 .gli-trace {
   display: flex;
   flex: 1;

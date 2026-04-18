@@ -356,21 +356,8 @@ export class InspectorWindow {
     this._addToolbarBtn(btnGroup, '\u23ED', 'Run to end (F9)', () => this._stepTo(-1));
     toolbar.appendChild(btnGroup);
 
-    // Redundant call toggle with live count
-    const redundantToggle = el('label', 'gli-toggle');
-    const chk = document.createElement('input');
-    chk.type = 'checkbox';
-    chk.checked = true;
-    chk.addEventListener('change', () => {
-      this._showRedundant = chk.checked;
-      this._refreshActiveTab();
-    });
-    this._showRedundant = true;
-    this._redundantCountEl = el('span', 'gli-redundant-count', '');
-    redundantToggle.appendChild(chk);
-    redundantToggle.appendChild(document.createTextNode(' Redundant '));
-    redundantToggle.appendChild(this._redundantCountEl);
-    toolbar.appendChild(redundantToggle);
+    // Redundant toggle is now built inside _buildTrace (Trace-tab-local).
+    this._showRedundant = this._showRedundant !== undefined ? this._showRedundant : true;
 
     this._callCounter = el('span', 'gli-call-counter');
     toolbar.appendChild(this._callCounter);
@@ -934,6 +921,26 @@ export class InspectorWindow {
   }
 
   _buildTrace(container) {
+    // Trace-local toolbar at the top with the Redundant toggle + count
+    const traceBar = el('div', 'gli-trace-bar');
+
+    const redundantToggle = el('label', 'gli-toggle');
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.checked = this._showRedundant;
+    chk.addEventListener('change', () => {
+      this._showRedundant = chk.checked;
+      this._refreshActiveTab();
+    });
+    this._redundantCountEl = el('span', 'gli-redundant-count', '');
+    redundantToggle.appendChild(chk);
+    redundantToggle.appendChild(document.createTextNode(' Redundant '));
+    redundantToggle.appendChild(this._redundantCountEl);
+    traceBar.appendChild(redundantToggle);
+    this._updateRedundantCount();
+
+    container.appendChild(traceBar);
+
     const wrap = el('div', 'gli-trace');
 
     // Left panel: frame list with thumbnails
