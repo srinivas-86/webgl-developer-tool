@@ -1586,12 +1586,46 @@ export class InspectorWindow {
     this._buildResourceTab(container, 'Texture', (detail, resource, version) => {
       const p = version.parameters || {};
 
-      // Large preview
+      // Large preview — clickable to open at full size in a new tab
       const preview = this._renderTexturePreview(resource);
       if (preview) {
         const previewWrap = el('div', 'gli-tex-preview-wrap');
-        previewWrap.appendChild(preview);
+        const link = document.createElement('a');
+        link.className = 'gli-tex-preview-link';
+        link.title = 'Open full-size image in a new tab';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        try {
+          link.href = preview.toDataURL('image/png');
+        } catch { /* tainted canvas — still show preview */ }
+        link.appendChild(preview);
+        previewWrap.appendChild(link);
         detail.appendChild(previewWrap);
+      }
+
+      // Image source URL(s) — extract from any texImage2D/texSubImage2D call
+      // whose source was an HTMLImageElement / HTMLVideoElement / etc.
+      const sourceLinks = this._extractTextureSourceURLs(version);
+      if (sourceLinks.length) {
+        detail.appendChild(el('h3', null, 'Source'));
+        const sourceWrap = el('div', 'gli-tex-sources');
+        for (const { url, kind, width, height } of sourceLinks) {
+          const r = el('div', 'gli-row');
+          r.appendChild(el('span', 'gli-lbl', kind));
+          const a = document.createElement('a');
+          a.className = 'gli-res-link';
+          a.href = url;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = url;
+          a.title = `Open ${url} in a new tab`;
+          r.appendChild(a);
+          if (width && height) {
+            r.appendChild(el('span', 'gli-tex-dims', ` ${width}×${height}`));
+          }
+          sourceWrap.appendChild(r);
+        }
+        detail.appendChild(sourceWrap);
       }
 
       // Parameters
@@ -1622,6 +1656,62 @@ export class InspectorWindow {
       // Usage in frame
       this._buildUsageSection(detail, resource);
     });
+  }
+
+  /**
+   * Scan a texture's recorded calls for HTMLImageElement / HTMLVideoElement
+   * / HTMLCanvasElement / ImageBitmap sources and return usable source URLs.
+   */
+  _extractTextureSourceURLs(version) {
+    const out = [];
+    const seen = new Set();
+    const calls = version.calls || [];
+    for (const c of calls) {
+      // texImage2D: source is the LAST arg (either 6-arg or 9-arg signature)
+      // texSubImage2D: source is the last arg too
+      // WebGL2 texImage3D: source can be at different positions, scan all args
+      for (const arg of c.args) {
+        if (!arg || typeof arg !== 'object') continue;
+        let url = null;
+        let kind = null;
+        let width = null, height = null;
+        if (arg instanceof HTMLImageElement) {
+          url = arg.currentSrc || arg.src;
+          kind = 'Image';
+          width = arg.naturalWidth || arg.width;
+          height = arg.naturalHeight || arg.height;
+        } else if (arg instanceof HTMLVideoElement) {
+          url = arg.currentSrc || arg.src;
+          kind = 'Video';
+          width = arg.videoWidth;
+          height = arg.videoHeight;
+        } else if (arg instanceof HTMLCanvasElement) {
+          try {
+            url = arg.toDataURL('image/png');
+            kind = 'Canvas';
+            width = arg.width;
+            height = arg.height;
+          } catch { /* tainted — skip */ }
+        } else if (typeof ImageBitmap !== 'undefined' && arg instanceof ImageBitmap) {
+          // ImageBitmap has no URL — show a dataURL preview via a scratch canvas
+          try {
+            const cv = document.createElement('canvas');
+            cv.width = arg.width;
+            cv.height = arg.height;
+            cv.getContext('2d').drawImage(arg, 0, 0);
+            url = cv.toDataURL('image/png');
+            kind = 'ImageBitmap';
+            width = arg.width;
+            height = arg.height;
+          } catch { /* ignore */ }
+        }
+        if (url && !seen.has(url)) {
+          seen.add(url);
+          out.push({ url, kind, width, height });
+        }
+      }
+    }
+    return out;
   }
 
   _renderTexturePreview(resource) {
