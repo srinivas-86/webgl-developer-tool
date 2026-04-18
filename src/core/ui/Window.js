@@ -717,6 +717,13 @@ export class InspectorWindow {
     this._callCounter.textContent = `${ord + 1} / ${this.currentFrame.calls.length}`;
     this.callSelected.fire(call);
 
+    // If the State tab is showing "Current", refresh it to reflect the
+    // state at the newly-selected call (which the controller has just
+    // replayed to via the callSelected listener).
+    if (this._activeTab === 'State' && this._stateView === 'current') {
+      requestAnimationFrame(() => this._refreshActiveTab());
+    }
+
     // Update trace list selection
     const items = this.container.querySelectorAll('.gli-trace-item');
     items.forEach((li) => li.classList.remove('selected'));
@@ -1342,8 +1349,58 @@ export class InspectorWindow {
     }
 
     const wrap = el('div', 'gli-state');
-    const state = this.currentFrame.initialState;
+
+    // View selector: Init / Current / End
+    const selectorBar = el('div', 'gli-state-selector');
+    selectorBar.appendChild(el('span', 'gli-state-sel-label', 'View:'));
+    const select = document.createElement('select');
+    select.className = 'gli-sel';
+    for (const [value, label] of [['init', 'Initial (frame start)'], ['current', 'Current (at selected call)'], ['end', 'End (frame end)']]) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = label;
+      select.appendChild(opt);
+    }
+    this._stateView = this._stateView || 'init';
+    select.value = this._stateView;
+    select.addEventListener('change', () => {
+      this._stateView = select.value;
+      this._refreshActiveTab();
+    });
+    selectorBar.appendChild(select);
+
+    // Status line for current view
+    const status = el('span', 'gli-state-status');
+    if (this._stateView === 'current') {
+      status.textContent = this.selectedCall
+        ? `at call #${this.selectedCall.ordinal}: ${this.selectedCall.name}`
+        : '(click a call in the Trace tab first)';
+    } else if (this._stateView === 'end') {
+      status.textContent = this.currentFrame.endState
+        ? '(after all calls in this frame)'
+        : '(end state not captured)';
+    } else {
+      status.textContent = '(before any calls in this frame)';
+    }
+    selectorBar.appendChild(status);
+    wrap.appendChild(selectorBar);
+
+    // Pick the snapshot to display
+    let state;
+    if (this._stateView === 'end') {
+      state = this.currentFrame.endState || this.currentFrame.initialState;
+    } else if (this._stateView === 'current') {
+      state = this._captureCurrentState() || this.currentFrame.initialState;
+    } else {
+      state = this.currentFrame.initialState;
+    }
     const params = state.parameters || {};
+
+    // Compute diff baseline (initial state) for change highlighting
+    const initParamsByName = {};
+    for (const [key, value] of Object.entries(this.currentFrame.initialState.parameters || {})) {
+      initParamsByName[enumToString(parseInt(key))] = value;
+    }
 
     // Resolve param keys to names
     const paramsByName = {};
@@ -1351,6 +1408,8 @@ export class InspectorWindow {
       const name = enumToString(parseInt(key));
       paramsByName[name] = value;
     }
+
+    const showDiff = this._stateView !== 'init';
 
     // Grouped sections
     for (const group of STATE_GROUPS) {
@@ -1361,9 +1420,19 @@ export class InspectorWindow {
       for (const pName of group.params) {
         if (paramsByName[pName] !== undefined) {
           const tr = document.createElement('tr');
+          // Highlight if value differs from init
+          if (showDiff && this._stateDiffers(paramsByName[pName], initParamsByName[pName])) {
+            tr.classList.add('gli-state-changed');
+          }
           tr.appendChild(el('td', 'gli-state-key', pName));
           const valTd = el('td', 'gli-state-val');
           valTd.appendChild(this._renderStateValue(paramsByName[pName], pName));
+          // Show init→current transition when diffing
+          if (showDiff && this._stateDiffers(paramsByName[pName], initParamsByName[pName])) {
+            const orig = el('span', 'gli-state-was');
+            orig.textContent = ' (was ' + formatStateValue(initParamsByName[pName], pName) + ')';
+            valTd.appendChild(orig);
+          }
           tr.appendChild(valTd);
           tbl.appendChild(tr);
           delete paramsByName[pName]; // Remove to track ungrouped
@@ -1445,6 +1514,54 @@ export class InspectorWindow {
     }
 
     container.appendChild(wrap);
+  }
+
+  /**
+   * Capture a StateSnapshot at the currently-selected trace call by
+   * reading the Controller's replay GL (which has been stepped to that
+   * call via callSelected → stepUntil).
+   */
+  _captureCurrentState() {
+    if (!this.selectedCall) return null;
+    const gl = this._replayGL;
+    if (!gl) return null;
+    try {
+      // Lazy import StateSnapshot — avoids pulling it into the UI bundle path
+      // if State tab is never opened.
+      if (!this._StateSnapshotCtor) {
+        // Access via global; StateSnapshot is already loaded by CaptureContext
+        // Fallback: return null if not available
+        const mod = window.__gli_StateSnapshot;
+        if (mod) this._StateSnapshotCtor = mod;
+      }
+      if (!this._StateSnapshotCtor) {
+        // Use dynamic import
+        import('../host/StateSnapshot.js').then((m) => {
+          this._StateSnapshotCtor = m.StateSnapshot;
+          this._refreshActiveTab();
+        });
+        return null;
+      }
+      return new this._StateSnapshotCtor(gl);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Loose equality for state values (handles arrays and resources). */
+  _stateDiffers(a, b) {
+    if (a === b) return false;
+    if (a == null || b == null) return a !== b;
+    if ((Array.isArray(a) || ArrayBuffer.isView(a)) && (Array.isArray(b) || ArrayBuffer.isView(b))) {
+      if (a.length !== b.length) return true;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return true;
+      return false;
+    }
+    // Resource objects: compare by trackedObject identity
+    if (a?.trackedObject || b?.trackedObject) {
+      return (a?.trackedObject || a) !== (b?.trackedObject || b);
+    }
+    return a !== b;
   }
 
   /**

@@ -4,6 +4,7 @@
 import GL from '../shared/GLConsts.js';
 import { cloneValue, now } from '../shared/Utilities.js';
 import { isWebGLResource, classifyCall } from '../shared/Info.js';
+import { StateSnapshot } from './StateSnapshot.js';
 
 export const CallType = {
   MARK: 0,
@@ -132,6 +133,7 @@ export class Frame {
 
     this.frameNumber = frameNumber;
     this.initialState = null; // set by caller after StateSnapshot is available
+    this.endState = null;     // captured in end() below
     this.screenshot = null;
 
     this.hasCheckedRedundancy = false;
@@ -209,6 +211,13 @@ export class Frame {
       ctx2d.drawImage(canvas, 0, 0);
     } catch {
       // screenshot may fail in some contexts
+    }
+
+    // Capture the end-of-frame state (mirrors initialState from frame start)
+    try {
+      this.endState = new StateSnapshot(rawgl);
+    } catch {
+      /* ignore */
     }
   }
 
