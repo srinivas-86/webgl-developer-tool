@@ -3003,6 +3003,13 @@ export class InspectorWindow {
     wrap.appendChild(list);
     wrap.appendChild(detail);
     container.appendChild(wrap);
+
+    // Auto-select the first item so the user immediately sees detail
+    // instead of an empty right panel.
+    const firstItem = list.querySelector('.gli-res-item');
+    if (firstItem && !list.querySelector('.gli-res-item.selected')) {
+      firstItem.click();
+    }
   }
 
   // ── Usage in frame ─────────────────────────────────────────────────────
