@@ -362,8 +362,10 @@ export class InspectorWindow {
     this._callCounter = el('span', 'gli-call-counter');
     toolbar.appendChild(this._callCounter);
 
-    this._frameInfo = el('span', 'gli-frame-info');
-    toolbar.appendChild(this._frameInfo);
+    // Hidden placeholder — the "N calls" value is already shown in the
+    // frame selector dropdown label, so no visible element needed.
+    this._frameInfo = document.createElement('span');
+    this._frameInfo.style.display = 'none';
 
     // Tab visibility settings (gear icon → popover with checkboxes)
     this._tabVisibility = this._loadTabVisibility();
