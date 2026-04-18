@@ -137,11 +137,11 @@
   min-width: 24px;
   padding: 3px 6px;
   font-weight: bold;
-  font-size: 11px;
+  font-size: 0.92em;
 }
 .gli-font-label {
   color: var(--gli-text-dim);
-  font-size: 10px;
+  font-size: 0.83em;
   font-variant-numeric: tabular-nums;
   min-width: 30px;
   text-align: center;
@@ -163,7 +163,7 @@
   border: 1px solid var(--gli-border);
   padding: 3px 8px;
   font-family: var(--gli-font);
-  font-size: 11px;
+  font-size: 0.92em;
   border-radius: 3px;
   cursor: pointer;
 }
@@ -177,7 +177,7 @@
   border: 1px solid var(--gli-border);
   padding: 3px 8px;
   font-family: var(--gli-font);
-  font-size: 12px;
+  font-size: 1em;
   border-radius: 3px;
   cursor: pointer;
   min-width: 28px;
@@ -195,7 +195,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 0.92em;
   color: var(--gli-text-dim);
   cursor: pointer;
   user-select: none;
@@ -203,7 +203,7 @@
 .gli-toggle input { cursor: pointer; }
 .gli-redundant-count {
   color: #FFFFD1;
-  font-size: 10px;
+  font-size: 0.83em;
   font-variant-numeric: tabular-nums;
   padding: 1px 5px;
   border-radius: 3px;
@@ -211,13 +211,13 @@
 }
 .gli-call-counter {
   color: var(--gli-text-dim);
-  font-size: 11px;
+  font-size: 0.92em;
   min-width: 80px;
   text-align: center;
 }
 .gli-frame-info {
   color: var(--gli-text-dim);
-  font-size: 11px;
+  font-size: 0.92em;
   margin-left: auto;
 }
 
@@ -292,7 +292,7 @@
   border-left-color: var(--gli-accent);
 }
 .gli-frame-label {
-  font-size: 10px;
+  font-size: 0.83em;
   color: var(--gli-accent);
   font-weight: bold;
 }
@@ -311,7 +311,7 @@
   max-height: 100%;
 }
 .gli-frame-calls {
-  font-size: 9px;
+  font-size: 0.75em;
   color: var(--gli-text-dim);
 }
 .gli-trace-list {
@@ -359,7 +359,7 @@
   display: inline-block;
   background: #8a6c00;
   color: #FFFFD1;
-  font-size: 10px;
+  font-size: 0.83em;
   font-weight: bold;
   padding: 1px 5px;
   border-radius: 10px;
@@ -371,7 +371,7 @@
 .gli-redundant-repeat {
   display: inline-block;
   color: #8a6c00;
-  font-size: 11px;
+  font-size: 0.92em;
   margin-left: 4px;
   opacity: 0.6;
   flex-shrink: 0;
@@ -408,7 +408,7 @@
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: 1em;
 }
 .gli-t-fn {
   color: var(--gli-text);
@@ -440,7 +440,7 @@
   background: transparent;
   border: 1px solid var(--gli-border);
   color: var(--gli-text-dim);
-  font-size: 11px;
+  font-size: 0.92em;
   padding: 0 4px;
   border-radius: 2px;
   cursor: pointer;
@@ -455,12 +455,12 @@
 /* Error tag */
 .gli-t-err {
   color: var(--gli-error);
-  font-size: 10px;
+  font-size: 0.83em;
   flex-shrink: 0;
   margin-left: 4px;
 }
 .gli-t-tag {
-  font-size: 9px;
+  font-size: 0.75em;
   padding: 1px 4px;
   border-radius: 2px;
   flex-shrink: 0;
@@ -490,7 +490,7 @@
   flex-shrink: 0;
 }
 .gli-preview-label {
-  font-size: 10px;
+  font-size: 0.83em;
   color: var(--gli-text-dim);
   margin-bottom: 4px;
   text-transform: uppercase;
@@ -512,7 +512,7 @@
 }
 .gli-detail-title {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: 1.08em;
   color: var(--gli-accent);
 }
 
@@ -527,12 +527,12 @@
   color: var(--gli-text-dim);
   min-width: 80px;
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 0.92em;
 }
 .gli-val {
   color: var(--gli-text);
   word-break: break-all;
-  font-size: 11px;
+  font-size: 0.92em;
 }
 .gli-props {
   margin-bottom: 8px;
@@ -543,7 +543,7 @@
 
 /* Stack trace */
 .gli-stack {
-  font-size: 10px;
+  font-size: 0.83em;
   color: var(--gli-text-dim);
   background: var(--gli-bg2);
   padding: 6px;
@@ -585,7 +585,7 @@
 }
 .gli-stack-toggle {
   color: var(--gli-text-dim);
-  font-size: 10px;
+  font-size: 0.83em;
   cursor: pointer;
   padding: 4px 0 2px;
   user-select: none;
@@ -618,7 +618,7 @@
   margin-top: 8px;
 }
 .gli-chart-label {
-  font-size: 10px;
+  font-size: 0.83em;
   color: var(--gli-text-dim);
   margin-bottom: 4px;
 }
@@ -662,7 +662,7 @@
 }
 .gli-group-title {
   margin: 0 0 4px;
-  font-size: 12px;
+  font-size: 1em;
   color: var(--gli-accent);
   border-bottom: 1px solid var(--gli-border);
   padding-bottom: 2px;
@@ -670,7 +670,7 @@
 .gli-state-tbl {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 0.92em;
   margin-bottom: 4px;
 }
 .gli-state-tbl th {
@@ -680,7 +680,7 @@
   background: var(--gli-bg2);
   border-bottom: 1px solid var(--gli-border);
   font-weight: normal;
-  font-size: 10px;
+  font-size: 0.83em;
 }
 .gli-state-tbl td {
   text-align: left;
@@ -729,11 +729,11 @@
 }
 .gli-res-name {
   color: var(--gli-text);
-  font-size: 12px;
+  font-size: 1em;
 }
 .gli-res-sub {
   color: var(--gli-text-dim);
-  font-size: 10px;
+  font-size: 0.83em;
 }
 .gli-res-detail {
   flex: 1;
@@ -742,7 +742,7 @@
 }
 .gli-res-title {
   margin: 0 0 8px;
-  font-size: 14px;
+  font-size: 1.17em;
   color: var(--gli-accent);
 }
 
@@ -776,7 +776,7 @@
 }
 .gli-data-tbl {
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 0.92em;
   width: 100%;
 }
 .gli-data-tbl td {
@@ -793,7 +793,7 @@
   font-variant-numeric: tabular-nums;
 }
 .gli-hex {
-  font-size: 10px;
+  font-size: 0.83em;
   color: var(--gli-text);
   background: var(--gli-bg2);
   padding: 6px;
@@ -806,7 +806,7 @@
 
 /* ── Matrix / typed array display ────────────────────────────────────── */
 .gli-type-tag {
-  font-size: 9px;
+  font-size: 0.75em;
   color: var(--gli-text-dim);
   background: var(--gli-bg2);
   padding: 1px 4px;
@@ -816,7 +816,7 @@
 .gli-matrix {
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
-  font-size: 10px;
+  font-size: 0.83em;
 }
 .gli-matrix td {
   padding: 1px 6px;
@@ -825,7 +825,7 @@
 }
 .gli-matrix-inline {
   display: inline-block;
-  font-size: 9px;
+  font-size: 0.75em;
 }
 .gli-matrix-inline td {
   padding: 1px 4px;
@@ -844,13 +844,13 @@
   font-variant-numeric: tabular-nums;
 }
 .gli-u-calls {
-  font-size: 10px;
+  font-size: 0.83em;
 }
 
 /* ── Program/attribute tables ────────────────────────────────────────── */
 .gli-attr-tbl {
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 0.92em;
   width: 100%;
   margin-bottom: 8px;
 }
@@ -861,7 +861,7 @@
   background: var(--gli-bg2);
   border-bottom: 1px solid var(--gli-border);
   font-weight: normal;
-  font-size: 10px;
+  font-size: 0.83em;
 }
 .gli-attr-tbl td {
   text-align: left;
@@ -875,7 +875,7 @@
 /* ── Shader source ───────────────────────────────────────────────────── */
 .gli-shader-src {
   white-space: pre-wrap;
-  font-size: 11px;
+  font-size: 0.92em;
   line-height: 1.5;
   padding: 8px;
   background: var(--gli-bg2);
@@ -896,7 +896,7 @@
   margin-bottom: 8px;
 }
 .gli-hist-call {
-  font-size: 11px;
+  font-size: 0.92em;
   padding: 1px 4px;
   color: var(--gli-text);
 }
@@ -911,12 +911,12 @@
 /* ── Headings inside detail panels ───────────────────────────────────── */
 .gli-detail h3, .gli-res-detail h3 {
   margin: 8px 0 4px;
-  font-size: 12px;
+  font-size: 1em;
   color: var(--gli-accent);
 }
 .gli-detail h4, .gli-res-detail h4 {
   margin: 8px 0 4px;
-  font-size: 11px;
+  font-size: 0.92em;
   color: var(--gli-text-dim);
 }
 
