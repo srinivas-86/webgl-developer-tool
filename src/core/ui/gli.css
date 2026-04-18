@@ -909,10 +909,33 @@
   background: var(--gli-bg3);
   border-left-color: var(--gli-accent);
 }
+.gli-res-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .gli-res-name {
   color: var(--gli-text);
   font-size: 1em;
 }
+
+/* Buffer type badges — A/E/U/T/P letter pill */
+.gli-buf-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  font-size: 0.83em;
+  font-weight: bold;
+  flex-shrink: 0;
+  color: #111;
+}
+.gli-buf-badge-array   { background: #a6e3a1; } /* green — ARRAY_BUFFER */
+.gli-buf-badge-element { background: #89b4fa; } /* blue — ELEMENT_ARRAY_BUFFER */
+.gli-buf-badge-uniform { background: #cba6f7; } /* purple — UNIFORM_BUFFER */
+.gli-buf-badge-other   { background: #9399b2; } /* gray — fallback */
 .gli-res-sub {
   color: var(--gli-text-dim);
   font-size: 0.83em;

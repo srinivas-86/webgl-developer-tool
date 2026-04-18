@@ -2532,8 +2532,28 @@ export class InspectorWindow {
     for (const { resource, version } of resources) {
       const item = el('div', 'gli-res-item');
 
+      const nameRow = el('div', 'gli-res-name-row');
+
+      // Type badge for Buffers: A = ARRAY_BUFFER, E = ELEMENT_ARRAY_BUFFER,
+      // U = UNIFORM_BUFFER, T = TRANSFORM_FEEDBACK_BUFFER, etc.
+      if (typeName === 'Buffer') {
+        const target = version.parameters?.target;
+        let letter = '?';
+        let cls = 'gli-buf-badge-other';
+        if (target === 0x8892 /* ARRAY_BUFFER */) { letter = 'A'; cls = 'gli-buf-badge-array'; }
+        else if (target === 0x8893 /* ELEMENT_ARRAY_BUFFER */) { letter = 'E'; cls = 'gli-buf-badge-element'; }
+        else if (target === 0x8A11 /* UNIFORM_BUFFER */) { letter = 'U'; cls = 'gli-buf-badge-uniform'; }
+        else if (target === 0x8C8E /* TRANSFORM_FEEDBACK_BUFFER */) { letter = 'T'; cls = 'gli-buf-badge-other'; }
+        else if (target === 0x88EB /* PIXEL_PACK_BUFFER */) { letter = 'P'; cls = 'gli-buf-badge-other'; }
+        else if (target === 0x88EC /* PIXEL_UNPACK_BUFFER */) { letter = 'P'; cls = 'gli-buf-badge-other'; }
+        const badge = el('span', `gli-buf-badge ${cls}`, letter);
+        badge.title = target ? enumToString(target) : 'Buffer (target unknown)';
+        nameRow.appendChild(badge);
+      }
+
       const nameEl = el('span', 'gli-res-name', resource.getName());
-      item.appendChild(nameEl);
+      nameRow.appendChild(nameEl);
+      item.appendChild(nameRow);
 
       // Subtitle with extra info
       const p = version.parameters || {};
@@ -2559,7 +2579,7 @@ export class InspectorWindow {
         const thumb = this._renderTexturePreview(resource);
         if (thumb) {
           thumb.classList.add('gli-thumb');
-          item.insertBefore(thumb, nameEl);
+          item.insertBefore(thumb, nameRow);
         }
       }
 
