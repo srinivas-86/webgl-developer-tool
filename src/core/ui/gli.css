@@ -143,6 +143,49 @@
   padding: 3px 6px;
 }
 
+/* Gear icon and popover menu */
+.gli-gear-btn {
+  font-size: 1em !important;
+  min-width: 28px !important;
+  padding: 3px 8px !important;
+}
+.gli-gear-menu {
+  background: var(--gli-bg);
+  border: 1px solid var(--gli-border);
+  border-radius: 4px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  padding: 8px;
+  z-index: 200;
+  min-width: 180px;
+  max-height: 70vh;
+  overflow: auto;
+}
+.gli-gear-title {
+  color: var(--gli-text-dim);
+  font-size: 0.83em;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+.gli-gear-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  cursor: pointer;
+  user-select: none;
+  color: var(--gli-text);
+}
+.gli-gear-row:hover { color: var(--gli-accent); }
+.gli-gear-row input { cursor: pointer; }
+.gli-gear-footer {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--gli-border);
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* Theme toggle */
 .gli-theme-btn {
   font-size: 1em !important;

@@ -395,6 +395,14 @@ export class InspectorWindow {
     this._frameInfo = el('span', 'gli-frame-info');
     toolbar.appendChild(this._frameInfo);
 
+    // Tab visibility settings (gear icon → popover with checkboxes)
+    this._tabVisibility = this._loadTabVisibility();
+    const gearBtn = this._addToolbarBtn(toolbar, '\u2699', 'Show/hide tabs', (e) => {
+      e.stopPropagation();
+      this._toggleTabsMenu(gearBtn);
+    });
+    gearBtn.classList.add('gli-gear-btn');
+
     // Theme toggle button (persists across reloads)
     this._theme = localStorage.getItem('gli-theme') || 'dark';
     const themeBtn = this._addToolbarBtn(toolbar, this._theme === 'dark' ? '\u2600' : '\u263D',
@@ -461,6 +469,96 @@ export class InspectorWindow {
 
     // Apply saved theme
     this.setTheme(this._theme || 'dark');
+
+    // Apply saved tab visibility
+    this._applyTabVisibility();
+  }
+
+  /** Load saved tab visibility map (or default: all visible). */
+  _loadTabVisibility() {
+    try {
+      const raw = localStorage.getItem('gli-tab-visibility');
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return {}; // Empty = all visible (absent key means "show")
+  }
+
+  _saveTabVisibility() {
+    try { localStorage.setItem('gli-tab-visibility', JSON.stringify(this._tabVisibility)); } catch {}
+  }
+
+  _applyTabVisibility() {
+    for (const t of this._tabs) {
+      const hidden = this._tabVisibility[t.name] === false;
+      t.tab.style.display = hidden ? 'none' : '';
+    }
+    // If the active tab is now hidden, fall back to the first visible
+    if (this._activeTab && this._tabVisibility[this._activeTab] === false) {
+      const firstVisible = this._tabs.find((t) => this._tabVisibility[t.name] !== false);
+      if (firstVisible) this.selectTab(firstVisible.name);
+    }
+  }
+
+  /** Show a popover listing all tabs with checkboxes to toggle visibility. */
+  _toggleTabsMenu(anchor) {
+    // Close if already open
+    if (this._tabsMenu && this._tabsMenu.parentNode) {
+      this._tabsMenu.remove();
+      this._tabsMenu = null;
+      return;
+    }
+    const menu = el('div', 'gli-gear-menu');
+    menu.appendChild(el('div', 'gli-gear-title', 'Show tabs'));
+
+    for (const t of this._tabs) {
+      const row = el('label', 'gli-gear-row');
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = this._tabVisibility[t.name] !== false;
+      chk.addEventListener('change', () => {
+        this._tabVisibility[t.name] = chk.checked;
+        this._saveTabVisibility();
+        this._applyTabVisibility();
+      });
+      row.appendChild(chk);
+      row.appendChild(document.createTextNode(' ' + t.name));
+      menu.appendChild(row);
+    }
+
+    // Footer: Show all / Hide all
+    const footer = el('div', 'gli-gear-footer');
+    const showAll = el('button', 'gli-tbtn', 'Show all');
+    showAll.addEventListener('click', () => {
+      for (const t of this._tabs) this._tabVisibility[t.name] = true;
+      this._saveTabVisibility();
+      this._applyTabVisibility();
+      this._tabsMenu?.remove();
+      this._tabsMenu = null;
+    });
+    footer.appendChild(showAll);
+    menu.appendChild(footer);
+
+    // Position below the anchor button, right-aligned so it doesn't spill
+    // off the right edge (the gear sits in the right cluster of the toolbar).
+    const rect = anchor.getBoundingClientRect();
+    const winRect = this.container.getBoundingClientRect();
+    menu.style.position = 'absolute';
+    // Right edge of menu aligns with right edge of anchor
+    menu.style.right = Math.max(0, winRect.right - rect.right) + 'px';
+    menu.style.top = (rect.bottom - winRect.top + 4) + 'px';
+
+    this.container.appendChild(menu);
+    this._tabsMenu = menu;
+
+    // Close on outside click
+    const onDoc = (ev) => {
+      if (!menu.contains(ev.target) && ev.target !== anchor) {
+        menu.remove();
+        this._tabsMenu = null;
+        document.removeEventListener('mousedown', onDoc);
+      }
+    };
+    setTimeout(() => document.addEventListener('mousedown', onDoc), 0);
   }
 
   /** Set the theme: 'dark' (default) or 'light'. */
