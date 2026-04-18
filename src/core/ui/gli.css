@@ -20,6 +20,23 @@
   --gli-font-size: 16px;
 }
 
+/* Light theme — applied when data-theme="light" is set on the window */
+.gli-window[data-theme="light"] {
+  --gli-bg: #ffffff;
+  --gli-bg2: #f3f4f6;
+  --gli-bg3: #e5e7eb;
+  --gli-text: #1f2937;
+  --gli-text-dim: #6b7280;
+  --gli-accent: #2563eb;
+  --gli-accent2: #059669;
+  --gli-error: #dc2626;
+  --gli-warn: #d97706;
+  --gli-border: #d1d5db;
+  --gli-draw: #b45309;
+  --gli-redundant: #fef3c7;
+  --gli-link: #1d4ed8;
+}
+
 /* ── Host buttons ────────────────────────────────────────────────────── */
 .gli-host-btn {
   position: fixed;
@@ -124,6 +141,13 @@
 .gli-dock-group .gli-tbtn {
   min-width: 24px;
   padding: 3px 6px;
+}
+
+/* Theme toggle */
+.gli-theme-btn {
+  font-size: 1em !important;
+  min-width: 28px !important;
+  padding: 3px 8px !important;
 }
 
 /* Font size controls */

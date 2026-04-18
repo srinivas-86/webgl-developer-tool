@@ -395,6 +395,15 @@ export class InspectorWindow {
     this._frameInfo = el('span', 'gli-frame-info');
     toolbar.appendChild(this._frameInfo);
 
+    // Theme toggle button (persists across reloads)
+    this._theme = localStorage.getItem('gli-theme') || 'dark';
+    const themeBtn = this._addToolbarBtn(toolbar, this._theme === 'dark' ? '\u2600' : '\u263D',
+      'Toggle light/dark theme', () => {
+        this.setTheme(this._theme === 'dark' ? 'light' : 'dark');
+        themeBtn.textContent = this._theme === 'dark' ? '\u2600' : '\u263D';
+      });
+    themeBtn.classList.add('gli-theme-btn');
+
     // Font size controls (persists across reloads)
     const fontGroup = el('div', 'gli-font-group');
     this._fontSize = parseInt(localStorage.getItem('gli-font-size') || '16', 10) || 16;
@@ -449,6 +458,17 @@ export class InspectorWindow {
 
     // Apply saved font size
     this.setFontSize(this._fontSize);
+
+    // Apply saved theme
+    this.setTheme(this._theme || 'dark');
+  }
+
+  /** Set the theme: 'dark' (default) or 'light'. */
+  setTheme(theme) {
+    if (theme !== 'light' && theme !== 'dark') theme = 'dark';
+    this._theme = theme;
+    this.container.dataset.theme = theme;
+    try { localStorage.setItem('gli-theme', theme); } catch {}
   }
 
   /** Set the inspector's base font size (clamped 9..24). */
