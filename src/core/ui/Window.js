@@ -735,6 +735,25 @@ export class InspectorWindow {
   }
 
   selectTab(name) {
+    // If the previous tab was a TEMPORARY tab (forced visible while hidden
+    // in prefs), hide it now that we're navigating away.
+    if (this._activeTab && this._activeTab !== name && this._tempTab === this._activeTab) {
+      const prev = this._tabs.find((t) => t.name === this._activeTab);
+      if (prev) {
+        prev.tab.classList.remove('gli-tab-temp');
+        prev.tab.style.display = 'none';
+      }
+      this._tempTab = null;
+    }
+
+    // If target tab is hidden by user prefs, re-show it temporarily
+    const target = this._tabs.find((t) => t.name === name);
+    if (target && this._tabVisibility && this._tabVisibility[name] === false) {
+      target.tab.style.display = '';
+      target.tab.classList.add('gli-tab-temp');
+      this._tempTab = name;
+    }
+
     for (const t of this._tabs) {
       const active = t.name === name;
       t.tab.classList.toggle('active', active);

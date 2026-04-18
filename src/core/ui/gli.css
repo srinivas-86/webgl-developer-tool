@@ -311,6 +311,19 @@
   border-bottom-color: var(--gli-accent);
 }
 
+/* Temporary tab: user clicked a resource link into a tab that's hidden
+   by their preferences. Shown at the right end of the tab bar in italic
+   so it's clearly transient. Removed when the user navigates away. */
+.gli-tab-temp {
+  font-style: italic;
+  margin-left: auto;  /* pushes this (and any later) tabs to the right */
+  color: var(--gli-warn);
+}
+.gli-tab-temp::before {
+  content: '• ';
+  opacity: 0.7;
+}
+
 /* ── Content area ────────────────────────────────────────────────────── */
 .gli-content {
   flex: 1;
