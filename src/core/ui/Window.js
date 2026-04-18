@@ -1615,23 +1615,14 @@ export class InspectorWindow {
         });
         previewBar.appendChild(dlBtn);
 
-        // Open in new tab button (may be blocked by some preview harnesses)
-        const openBtn = el('button', 'gli-tbtn', '↗ Open in new tab');
-        openBtn.title = 'Open full-size image in a new tab';
-        openBtn.addEventListener('click', () => {
-          try {
-            const url = preview.toDataURL('image/png');
-            const win = window.open();
-            if (win) {
-              win.document.write(`<title>${name} ${w}×${h}</title><body style="margin:0;background:#222;display:flex;align-items:center;justify-content:center;min-height:100vh"><img src="${url}" style="max-width:100%;image-rendering:pixelated">`);
-            } else {
-              alert('Pop-up blocked — use Download PNG instead.');
-            }
-          } catch (e) {
-            alert('Open failed: ' + e.message);
-          }
+        // Zoom button — shows full-size in an in-app modal (no popup needed,
+        // works even in sandboxed previews)
+        const zoomBtn = el('button', 'gli-tbtn', '🔍 Zoom');
+        zoomBtn.title = 'Show full-size in a modal overlay';
+        zoomBtn.addEventListener('click', () => {
+          this._showImageModal(preview, `${resource.getName()} — ${w} × ${h}`);
         });
-        previewBar.appendChild(openBtn);
+        previewBar.appendChild(zoomBtn);
 
         // Copy PNG dataURL to clipboard
         const copyBtn = el('button', 'gli-tbtn', '⧉ Copy dataURL');
@@ -1723,6 +1714,53 @@ export class InspectorWindow {
       // Usage in frame
       this._buildUsageSection(detail, resource);
     });
+  }
+
+  /**
+   * Show an image (canvas or HTMLImage) in a full-viewport modal overlay
+   * inside the inspector. No popup permissions needed, works in any env.
+   */
+  _showImageModal(canvasOrImage, title) {
+    const modal = el('div', 'gli-modal');
+    const backdrop = el('div', 'gli-modal-backdrop');
+    const content = el('div', 'gli-modal-content');
+
+    const header = el('div', 'gli-modal-header');
+    header.appendChild(el('span', 'gli-modal-title', title || 'Preview'));
+    const closeBtn = el('button', 'gli-modal-close', '✕');
+    closeBtn.title = 'Close (Esc)';
+    header.appendChild(closeBtn);
+    content.appendChild(header);
+
+    const body = el('div', 'gli-modal-body');
+    // Clone the canvas so the original stays in the detail pane
+    if (canvasOrImage instanceof HTMLCanvasElement) {
+      const clone = document.createElement('canvas');
+      clone.width = canvasOrImage.width;
+      clone.height = canvasOrImage.height;
+      clone.getContext('2d').drawImage(canvasOrImage, 0, 0);
+      clone.className = 'gli-modal-img';
+      body.appendChild(clone);
+    } else if (canvasOrImage instanceof HTMLImageElement) {
+      const img = new Image();
+      img.src = canvasOrImage.src;
+      img.className = 'gli-modal-img';
+      body.appendChild(img);
+    }
+    content.appendChild(body);
+
+    modal.appendChild(backdrop);
+    modal.appendChild(content);
+    this.container.appendChild(modal);
+
+    const close = () => {
+      modal.remove();
+      document.removeEventListener('keydown', onKey);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    backdrop.addEventListener('click', close);
+    closeBtn.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
   }
 
   /**
