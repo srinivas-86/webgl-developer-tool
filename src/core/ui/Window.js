@@ -2534,8 +2534,11 @@ export class InspectorWindow {
 
       const nameRow = el('div', 'gli-res-name-row');
 
-      // Type badge for Buffers: A = ARRAY_BUFFER, E = ELEMENT_ARRAY_BUFFER,
-      // U = UNIFORM_BUFFER, T = TRANSFORM_FEEDBACK_BUFFER, etc.
+      const nameEl = el('span', 'gli-res-name', resource.getName());
+      nameRow.appendChild(nameEl);
+
+      // Type badge for Buffers — positioned at the right end of the row.
+      // A = ARRAY_BUFFER, E = ELEMENT_ARRAY_BUFFER, U = UNIFORM_BUFFER, etc.
       if (typeName === 'Buffer') {
         const target = version.parameters?.target;
         let letter = '?';
@@ -2551,8 +2554,6 @@ export class InspectorWindow {
         nameRow.appendChild(badge);
       }
 
-      const nameEl = el('span', 'gli-res-name', resource.getName());
-      nameRow.appendChild(nameEl);
       item.appendChild(nameRow);
 
       // Subtitle with extra info

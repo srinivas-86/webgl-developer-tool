@@ -913,10 +913,14 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
 }
 .gli-res-name {
   color: var(--gli-text);
   font-size: 1em;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Buffer type badges — A/E/U/T/P letter pill */
