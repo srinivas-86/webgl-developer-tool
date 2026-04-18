@@ -467,16 +467,30 @@ export class InspectorWindow {
     // ── Dock side section ─────────────────────────────────────────────
     menu.appendChild(el('div', 'gli-gear-title', 'Dock side'));
     const dockRow = el('div', 'gli-menu-dock-row');
+    // Chrome-style dock icons: SVG showing a window rectangle with a
+    // highlighted edge indicating the dock side.
+    const DOCK_ICONS = {
+      // ViewBox 24x24 — outer rect is the viewport; colored bar indicates dock side
+      left:   '<svg viewBox="0 0 24 24" width="16" height="16"><rect x="3" y="5" width="18" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3" y="5" width="6" height="14" fill="currentColor" opacity="0.7"/></svg>',
+      top:    '<svg viewBox="0 0 24 24" width="16" height="16"><rect x="3" y="5" width="18" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3" y="5" width="18" height="5" fill="currentColor" opacity="0.7"/></svg>',
+      bottom: '<svg viewBox="0 0 24 24" width="16" height="16"><rect x="3" y="5" width="18" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3" y="14" width="18" height="5" fill="currentColor" opacity="0.7"/></svg>',
+      right:  '<svg viewBox="0 0 24 24" width="16" height="16"><rect x="3" y="5" width="18" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="15" y="5" width="6" height="14" fill="currentColor" opacity="0.7"/></svg>',
+      float:  '<svg viewBox="0 0 24 24" width="16" height="16"><rect x="2" y="4" width="14" height="11" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.5"/><rect x="8" y="9" width="14" height="11" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="10" width="12" height="2" fill="currentColor" opacity="0.7"/></svg>',
+      max:    '<svg viewBox="0 0 24 24" width="16" height="16"><rect x="3" y="5" width="18" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="5" y="7" width="14" height="10" fill="currentColor" opacity="0.7"/></svg>',
+      popout: '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 4h9v2H6v12h12v-7h2v9H4V4z" fill="currentColor"/><path d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3z" fill="currentColor"/></svg>',
+    };
     const dockOptions = [
-      { pos: 'left',   icon: '\u2B05', label: 'Left' },
-      { pos: 'top',    icon: '\u2B06', label: 'Top' },
-      { pos: 'bottom', icon: '\u2B07', label: 'Bottom' },
-      { pos: 'right',  icon: '\u2B95', label: 'Right' },
-      { pos: 'float',  icon: '\u2750', label: 'Detach' },
-      { pos: 'max',    icon: '\u26F6', label: 'Maximize' },
+      { pos: 'left',   label: 'Left' },
+      { pos: 'top',    label: 'Top' },
+      { pos: 'bottom', label: 'Bottom' },
+      { pos: 'right',  label: 'Right' },
+      { pos: 'float',  label: 'Detach' },
+      { pos: 'max',    label: 'Maximize' },
     ];
-    for (const { pos, icon, label } of dockOptions) {
-      const btn = el('button', 'gli-menu-dock-btn' + (this._dockPos === pos ? ' active' : ''), icon);
+    for (const { pos, label } of dockOptions) {
+      const btn = document.createElement('button');
+      btn.className = 'gli-menu-dock-btn' + (this._dockPos === pos ? ' active' : '');
+      btn.innerHTML = DOCK_ICONS[pos];
       btn.title = label;
       btn.addEventListener('click', () => {
         this.setDock(pos);
@@ -485,8 +499,10 @@ export class InspectorWindow {
       });
       dockRow.appendChild(btn);
     }
-    // Pop-out is a separate row because it opens an actual window
-    const popBtn = el('button', 'gli-menu-dock-btn', '\u29C9');
+    // Pop-out — opens an actual separate window
+    const popBtn = document.createElement('button');
+    popBtn.className = 'gli-menu-dock-btn';
+    popBtn.innerHTML = DOCK_ICONS.popout;
     popBtn.title = 'Open in new window';
     popBtn.addEventListener('click', () => { this._popOutWindow(); menu.remove(); this._mainMenu = null; });
     dockRow.appendChild(popBtn);

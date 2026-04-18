@@ -165,7 +165,18 @@
   border-color: var(--gli-error) !important;
 }
 .gli-main-menu {
-  min-width: 260px;
+  min-width: 280px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+}
+.gli-main-menu .gli-gear-footer {
+  position: sticky;
+  bottom: -10px;
+  background: var(--gli-bg);
+  margin-top: 8px;
+  padding: 8px 0 0;
 }
 .gli-menu-dock-row {
   display: flex;
@@ -182,7 +193,12 @@
   cursor: pointer;
   font-size: 1em;
   font-family: var(--gli-font);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
 }
+.gli-menu-dock-btn svg { display: block; }
 .gli-menu-dock-btn:hover { background: var(--gli-bg3); }
 .gli-menu-dock-btn.active {
   background: var(--gli-accent);
