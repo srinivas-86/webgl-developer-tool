@@ -1334,7 +1334,9 @@ export class InspectorWindow {
         if (paramsByName[pName] !== undefined) {
           const tr = document.createElement('tr');
           tr.appendChild(el('td', 'gli-state-key', pName));
-          tr.appendChild(el('td', 'gli-state-val', formatStateValue(paramsByName[pName], pName)));
+          const valTd = el('td', 'gli-state-val');
+          valTd.appendChild(this._renderStateValue(paramsByName[pName], pName));
+          tr.appendChild(valTd);
           tbl.appendChild(tr);
           delete paramsByName[pName]; // Remove to track ungrouped
         }
@@ -1354,7 +1356,9 @@ export class InspectorWindow {
       for (const [name, value] of remaining) {
         const tr = document.createElement('tr');
         tr.appendChild(el('td', 'gli-state-key', name));
-        tr.appendChild(el('td', 'gli-state-val', formatStateValue(value, name)));
+        const valTd = el('td', 'gli-state-val');
+        valTd.appendChild(this._renderStateValue(value, name));
+        tr.appendChild(valTd);
         tbl.appendChild(tr);
       }
       section.appendChild(tbl);
@@ -1400,8 +1404,12 @@ export class InspectorWindow {
         if (!b.texture2D && !b.textureCubeMap) continue;
         const tr = document.createElement('tr');
         tr.appendChild(el('td', null, enumToString(b.unit)));
-        tr.appendChild(el('td', null, b.texture2D ? formatStateValue(b.texture2D) : '-'));
-        tr.appendChild(el('td', null, b.textureCubeMap ? formatStateValue(b.textureCubeMap) : '-'));
+        const td2d = document.createElement('td');
+        td2d.appendChild(b.texture2D ? this._renderStateValue(b.texture2D) : document.createTextNode('-'));
+        tr.appendChild(td2d);
+        const tdCube = document.createElement('td');
+        tdCube.appendChild(b.textureCubeMap ? this._renderStateValue(b.textureCubeMap) : document.createTextNode('-'));
+        tr.appendChild(tdCube);
         tbl.appendChild(tr);
       }
       section.appendChild(tbl);
@@ -1409,6 +1417,22 @@ export class InspectorWindow {
     }
 
     container.appendChild(wrap);
+  }
+
+  /**
+   * Render a state value as a DOM node. Resource values become clickable
+   * links that navigate to the corresponding resource tab.
+   */
+  _renderStateValue(value, paramName) {
+    // Resource object → clickable link
+    if (value && (value.trackedObject || value.getName) && (value.trackedObject?.type || value.type)) {
+      const tracked = value.trackedObject || value;
+      const link = el('span', 'gli-res-link', tracked.getName?.() || value.getName?.());
+      link.addEventListener('click', () => this._navigateToResource(tracked));
+      return link;
+    }
+    // Everything else: plain text via existing formatter
+    return document.createTextNode(formatStateValue(value, paramName));
   }
 
   // ── TEXTURES TAB ───────────────────────────────────────────────────────
