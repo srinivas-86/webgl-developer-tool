@@ -209,54 +209,82 @@ function highlightGLSL(source) {
 
 const STATE_GROUPS = [
   {
-    name: 'Blending',
+    name: 'Alignment State',
     params: [
-      'BLEND', 'BLEND_SRC_RGB', 'BLEND_DST_RGB', 'BLEND_SRC_ALPHA', 'BLEND_DST_ALPHA',
-      'BLEND_EQUATION_RGB', 'BLEND_EQUATION_ALPHA', 'BLEND_COLOR',
+      'PACK_ALIGNMENT', 'UNPACK_ALIGNMENT',
+      'UNPACK_FLIP_Y_WEBGL', 'UNPACK_PREMULTIPLY_ALPHA_WEBGL',
+      'UNPACK_COLORSPACE_CONVERSION_WEBGL',
+      // WebGL2 pixel-store params
+      'PACK_ROW_LENGTH', 'PACK_SKIP_ROWS', 'PACK_SKIP_PIXELS',
+      'UNPACK_ROW_LENGTH', 'UNPACK_SKIP_ROWS', 'UNPACK_SKIP_PIXELS',
+      'UNPACK_IMAGE_HEIGHT', 'UNPACK_SKIP_IMAGES',
     ],
   },
   {
-    name: 'Depth',
-    params: ['DEPTH_TEST', 'DEPTH_FUNC', 'DEPTH_WRITEMASK', 'DEPTH_RANGE', 'DEPTH_CLEAR_VALUE'],
+    name: 'Blend State',
+    params: [
+      'BLEND',
+      'BLEND_SRC_RGB', 'BLEND_DST_RGB',
+      'BLEND_SRC_ALPHA', 'BLEND_DST_ALPHA',
+      'BLEND_EQUATION_RGB', 'BLEND_EQUATION_ALPHA',
+      'BLEND_COLOR',
+    ],
   },
   {
-    name: 'Stencil',
+    name: 'Clear State',
+    params: ['COLOR_CLEAR_VALUE', 'DEPTH_CLEAR_VALUE', 'STENCIL_CLEAR_VALUE'],
+  },
+  {
+    name: 'Color State',
+    params: ['COLOR_WRITEMASK', 'DITHER'],
+  },
+  {
+    name: 'Coverage State',
+    params: [
+      'SAMPLE_COVERAGE', 'SAMPLE_COVERAGE_VALUE', 'SAMPLE_COVERAGE_INVERT',
+      'SAMPLE_ALPHA_TO_COVERAGE',
+    ],
+  },
+  {
+    name: 'Cull State',
+    params: ['CULL_FACE', 'CULL_FACE_MODE', 'FRONT_FACE'],
+  },
+  {
+    name: 'Depth State',
+    params: ['DEPTH_TEST', 'DEPTH_FUNC', 'DEPTH_WRITEMASK', 'DEPTH_RANGE'],
+  },
+  {
+    name: 'Draw State',
+    params: [
+      'CURRENT_PROGRAM',
+      'ARRAY_BUFFER_BINDING', 'ELEMENT_ARRAY_BUFFER_BINDING',
+      'FRAMEBUFFER_BINDING', 'RENDERBUFFER_BINDING',
+      'ACTIVE_TEXTURE',
+      'VIEWPORT',
+      'VERTEX_ARRAY_BINDING',
+      'LINE_WIDTH',
+    ],
+  },
+  {
+    name: 'Mipmap Hint State',
+    params: ['GENERATE_MIPMAP_HINT', 'FRAGMENT_SHADER_DERIVATIVE_HINT'],
+  },
+  {
+    name: 'Polygon Offset State',
+    params: ['POLYGON_OFFSET_FILL', 'POLYGON_OFFSET_FACTOR', 'POLYGON_OFFSET_UNITS'],
+  },
+  {
+    name: 'Scissor State',
+    params: ['SCISSOR_TEST', 'SCISSOR_BOX'],
+  },
+  {
+    name: 'Stencil State',
     params: [
       'STENCIL_TEST',
       'STENCIL_FUNC', 'STENCIL_REF', 'STENCIL_VALUE_MASK', 'STENCIL_WRITEMASK',
       'STENCIL_FAIL', 'STENCIL_PASS_DEPTH_FAIL', 'STENCIL_PASS_DEPTH_PASS',
       'STENCIL_BACK_FUNC', 'STENCIL_BACK_REF', 'STENCIL_BACK_VALUE_MASK', 'STENCIL_BACK_WRITEMASK',
       'STENCIL_BACK_FAIL', 'STENCIL_BACK_PASS_DEPTH_FAIL', 'STENCIL_BACK_PASS_DEPTH_PASS',
-      'STENCIL_CLEAR_VALUE',
-    ],
-  },
-  {
-    name: 'Rasterization',
-    params: [
-      'CULL_FACE', 'CULL_FACE_MODE', 'FRONT_FACE', 'LINE_WIDTH',
-      'POLYGON_OFFSET_FILL', 'POLYGON_OFFSET_FACTOR', 'POLYGON_OFFSET_UNITS',
-    ],
-  },
-  {
-    name: 'Viewport & Scissor',
-    params: ['VIEWPORT', 'SCISSOR_TEST', 'SCISSOR_BOX'],
-  },
-  {
-    name: 'Color',
-    params: ['COLOR_WRITEMASK', 'COLOR_CLEAR_VALUE', 'DITHER'],
-  },
-  {
-    name: 'Bindings',
-    params: [
-      'CURRENT_PROGRAM', 'ARRAY_BUFFER_BINDING', 'ELEMENT_ARRAY_BUFFER_BINDING',
-      'FRAMEBUFFER_BINDING', 'RENDERBUFFER_BINDING', 'ACTIVE_TEXTURE',
-    ],
-  },
-  {
-    name: 'Pixel Store',
-    params: [
-      'PACK_ALIGNMENT', 'UNPACK_ALIGNMENT', 'UNPACK_FLIP_Y_WEBGL',
-      'UNPACK_PREMULTIPLY_ALPHA_WEBGL', 'UNPACK_COLORSPACE_CONVERSION_WEBGL',
     ],
   },
 ];
