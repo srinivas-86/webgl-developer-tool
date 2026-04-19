@@ -2353,11 +2353,101 @@ export class InspectorWindow {
     return out;
   }
 
+  /**
+   * Build a preview canvas from a texture's stored texImage2D call data,
+   * for cases without a live GL context (imported frames, initial
+   * rendering before context is ready, etc.)
+   */
+  _renderTexturePreviewFromData(resource) {
+    try {
+      const p = resource.currentVersion?.parameters || {};
+      const w = p.width || 0;
+      const h = p.height || 0;
+      if (w <= 0 || h <= 0) return null;
+
+      // Find the texImage2D call with pixel data (most recent wins)
+      const calls = resource.currentVersion?.calls || [];
+      let pixelData = null;
+      let srcW = w, srcH = h;
+      for (let i = calls.length - 1; i >= 0; i--) {
+        const c = calls[i];
+        if (c.name === 'texImage2D') {
+          // 9-arg: (target, level, intFmt, width, height, border, fmt, type, data)
+          if (c.args.length >= 9 && ArrayBuffer.isView(c.args[8])) {
+            pixelData = c.args[8];
+            srcW = c.args[3];
+            srcH = c.args[4];
+            break;
+          }
+          // 6-arg: (target, level, intFmt, fmt, type, source) — source may be
+          // an HTMLImageElement already rehydrated to an Image
+          if (c.args.length >= 6) {
+            const src = c.args[5];
+            if (src instanceof HTMLImageElement || src instanceof HTMLCanvasElement) {
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.min(w, 512);
+              canvas.height = Math.min(h, 512);
+              canvas.className = 'gli-tex-canvas';
+              const ctx = canvas.getContext('2d');
+              const render = () => {
+                try {
+                  ctx.clearRect(0, 0, canvas.width, canvas.height);
+                  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+                } catch { /* may be tainted */ }
+              };
+              if (src instanceof HTMLImageElement && !src.complete) {
+                src.addEventListener('load', render, { once: true });
+              } else {
+                render();
+              }
+              return canvas;
+            }
+          }
+        }
+      }
+
+      if (!pixelData) return null;
+
+      // Build an ImageData from the raw pixel bytes (assumes RGBA byte)
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(srcW, 512);
+      canvas.height = Math.min(srcH, 512);
+      canvas.className = 'gli-tex-canvas';
+      const ctx = canvas.getContext('2d');
+
+      // If dimensions match exactly, use putImageData fast path
+      const bytes = new Uint8Array(pixelData.buffer || pixelData, pixelData.byteOffset || 0, pixelData.byteLength || pixelData.length);
+      if (srcW === canvas.width && srcH === canvas.height && bytes.length >= srcW * srcH * 4) {
+        const img = ctx.createImageData(srcW, srcH);
+        img.data.set(bytes.subarray(0, srcW * srcH * 4));
+        ctx.putImageData(img, 0, 0);
+      } else {
+        // Use a scratch canvas to draw the full-size image then scale
+        const src = document.createElement('canvas');
+        src.width = srcW;
+        src.height = srcH;
+        const sctx = src.getContext('2d');
+        const img = sctx.createImageData(srcW, srcH);
+        img.data.set(bytes.subarray(0, srcW * srcH * 4));
+        sctx.putImageData(img, 0, 0);
+        ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+      }
+      return canvas;
+    } catch (e) {
+      console.warn('[gli] imported texture preview failed:', e);
+      return null;
+    }
+  }
+
   _renderTexturePreview(resource) {
-    if (!this._context) return null;
+    // Imported textures don't have a live GL handle — rebuild the preview
+    // from the stored texImage2D / texSubImage2D pixel data instead.
+    if (resource.imported || !this._context) {
+      return this._renderTexturePreviewFromData(resource);
+    }
     const rawgl = this._context.rawgl;
     const texTarget = resource.target;
-    if (!texTarget) return null;
+    if (!texTarget) return this._renderTexturePreviewFromData(resource);
 
     try {
       const p = resource.currentVersion?.parameters || {};
