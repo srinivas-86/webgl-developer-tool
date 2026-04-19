@@ -554,40 +554,49 @@ export class InspectorWindow {
     // ── Tab visibility section ────────────────────────────────────────
     menu.appendChild(el('div', 'gli-menu-divider'));
     menu.appendChild(el('div', 'gli-gear-title', 'Show tabs'));
-    for (const t of this._tabs) {
-      const row = el('label', 'gli-gear-row gli-switch-row');
-      row.appendChild(el('span', 'gli-switch-label', t.name));
 
-      // Toggle switch (hidden checkbox + styled track/thumb)
+    // Keep a map of per-tab checkboxes so the master toggle can update them
+    const perTabChecks = [];
+
+    // Helper that creates a switch row and returns the checkbox
+    const mkSwitch = (labelText, initial, onChange, rowClass = '') => {
+      const row = el('label', 'gli-gear-row gli-switch-row' + (rowClass ? ' ' + rowClass : ''));
+      row.appendChild(el('span', 'gli-switch-label', labelText));
       const sw = el('span', 'gli-switch');
       const chk = document.createElement('input');
       chk.type = 'checkbox';
-      chk.checked = this._tabVisibility[t.name] !== false;
-      chk.addEventListener('change', () => {
-        this._tabVisibility[t.name] = chk.checked;
-        this._saveTabVisibility();
-        this._applyTabVisibility();
-      });
-      const track = el('span', 'gli-switch-track');
-      const thumb = el('span', 'gli-switch-thumb');
+      chk.checked = initial;
+      chk.addEventListener('change', () => onChange(chk.checked));
       sw.appendChild(chk);
-      sw.appendChild(track);
-      sw.appendChild(thumb);
+      sw.appendChild(el('span', 'gli-switch-track'));
+      sw.appendChild(el('span', 'gli-switch-thumb'));
       row.appendChild(sw);
-
       menu.appendChild(row);
-    }
-    const footer = el('div', 'gli-gear-footer');
-    const showAll = el('button', 'gli-tbtn', 'Show all');
-    showAll.addEventListener('click', () => {
-      for (const t of this._tabs) this._tabVisibility[t.name] = true;
+      return chk;
+    };
+
+    // Master toggle — shows/hides all tabs at once. Checked when all
+    // tabs are visible; indeterminate-like (unchecked) otherwise.
+    const allVisible = this._tabs.every((t) => this._tabVisibility[t.name] !== false);
+    const masterChk = mkSwitch('Show all', allVisible, (checked) => {
+      for (const t of this._tabs) this._tabVisibility[t.name] = checked;
       this._saveTabVisibility();
       this._applyTabVisibility();
-      menu.remove();
-      this._mainMenu = null;
-    });
-    footer.appendChild(showAll);
-    menu.appendChild(footer);
+      for (const c of perTabChecks) c.checked = checked;
+    }, 'gli-switch-row-master');
+
+    // Per-tab toggles
+    for (const t of this._tabs) {
+      const chk = mkSwitch(t.name, this._tabVisibility[t.name] !== false, (checked) => {
+        this._tabVisibility[t.name] = checked;
+        this._saveTabVisibility();
+        this._applyTabVisibility();
+        // Sync master toggle
+        const all = this._tabs.every((tt) => this._tabVisibility[tt.name] !== false);
+        masterChk.checked = all;
+      });
+      perTabChecks.push(chk);
+    }
 
     // Position
     const rect = anchor.getBoundingClientRect();

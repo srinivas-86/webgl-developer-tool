@@ -290,6 +290,12 @@
   justify-content: space-between;
   padding: 4px 2px;
 }
+.gli-switch-row-master {
+  padding-bottom: 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--gli-border);
+  font-weight: bold;
+}
 .gli-switch-label {
   flex: 1;
   color: var(--gli-text);
@@ -328,7 +334,7 @@
   transition: left 0.15s;
 }
 .gli-switch input:checked ~ .gli-switch-track {
-  background: var(--gli-accent2);
+  background: var(--gli-accent);
 }
 .gli-switch input:checked ~ .gli-switch-thumb {
   left: 18px;
