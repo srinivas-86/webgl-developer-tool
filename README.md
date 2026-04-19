@@ -6,7 +6,7 @@ A modern, in-browser WebGL 1 & 2 inspector, debugger, and profiler.
 
 ## About
 
-`webgl-inspector-next` is a **modernized fork** and **major feature expansion** of [benvanik/WebGL-Inspector](https://github.com/benvanik/WebGL-Inspector) (MIT © Ben Vanik). The original tool was a landmark piece of WebGL tooling that let developers capture a frame, step through every GL call, inspect GPU resources, and replay the frame on a mirror canvas — all from inside the browser, with no extension required.
+`webgl-inspector-next` is a **modernized fork** and **major feature expansion** of [benvanik/WebGL-Inspector](https://github.com/benvanik/WebGL-Inspector) (BSD-3-Clause © 2014 Ben Vanik). The original tool was a landmark piece of WebGL tooling that let developers capture a frame, step through every GL call, inspect GPU resources, and replay the frame on a mirror canvas — all from inside the browser, with no extension required.
 
 This project preserves that core idea and extends it into a fuller, modern debugger:
 
@@ -266,7 +266,7 @@ Ideas we'd like to explore (contributions welcome):
 
 ## Credits & License
 
-- Inspired by and ported from [benvanik/WebGL-Inspector](https://github.com/benvanik/WebGL-Inspector) — MIT © Ben Vanik. Huge thanks for the original design.
-- This fork: MIT © contributors — see [LICENSE](LICENSE).
+- Inspired by and ported from [benvanik/WebGL-Inspector](https://github.com/benvanik/WebGL-Inspector) (**BSD-3-Clause** © 2014 Ben Vanik). Huge thanks for the original design — this project wouldn't exist without it.
+- This fork is released under the **[MIT License](LICENSE)** — you're free to use, modify, and distribute it (including commercially) with minimal restrictions. Attribution to Ben Vanik's original work is preserved in the LICENSE file.
 
 Commit history is intentionally verbose — every commit message explains *why* the change was made, not just *what* changed. Useful as a reading path if you want to understand how each feature evolved.
