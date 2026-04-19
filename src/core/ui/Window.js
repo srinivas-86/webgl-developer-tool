@@ -370,7 +370,7 @@ export class InspectorWindow {
     // Persist-backed settings used by the menu
     this._tabVisibility = this._loadTabVisibility();
     this._theme = localStorage.getItem('gli-theme') || 'dark';
-    this._fontSize = parseInt(localStorage.getItem('gli-font-size') || '16', 10) || 16;
+    this._fontSize = parseInt(localStorage.getItem('gli-font-size') || '12', 10) || 12;
     this._fontSize = Math.max(9, Math.min(24, this._fontSize));
 
     // Single gear menu button that contains everything:
