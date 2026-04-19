@@ -284,6 +284,58 @@
 }
 .gli-gear-row:hover { color: var(--gli-accent); }
 .gli-gear-row input { cursor: pointer; }
+
+/* Toggle switch (replaces checkbox in Show Tabs list) */
+.gli-switch-row {
+  justify-content: space-between;
+  padding: 4px 2px;
+}
+.gli-switch-label {
+  flex: 1;
+  color: var(--gli-text);
+}
+.gli-switch {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.gli-switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+.gli-switch-track {
+  position: absolute;
+  inset: 0;
+  background: #3a3a4a;
+  border-radius: 10px;
+  transition: background 0.15s;
+}
+.gli-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  transition: left 0.15s;
+}
+.gli-switch input:checked ~ .gli-switch-track {
+  background: var(--gli-accent2);
+}
+.gli-switch input:checked ~ .gli-switch-thumb {
+  left: 18px;
+}
+.gli-switch input:focus-visible ~ .gli-switch-track {
+  box-shadow: 0 0 0 2px var(--gli-accent);
+}
 .gli-gear-footer {
   margin-top: 6px;
   padding-top: 6px;

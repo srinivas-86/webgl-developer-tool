@@ -555,7 +555,11 @@ export class InspectorWindow {
     menu.appendChild(el('div', 'gli-menu-divider'));
     menu.appendChild(el('div', 'gli-gear-title', 'Show tabs'));
     for (const t of this._tabs) {
-      const row = el('label', 'gli-gear-row');
+      const row = el('label', 'gli-gear-row gli-switch-row');
+      row.appendChild(el('span', 'gli-switch-label', t.name));
+
+      // Toggle switch (hidden checkbox + styled track/thumb)
+      const sw = el('span', 'gli-switch');
       const chk = document.createElement('input');
       chk.type = 'checkbox';
       chk.checked = this._tabVisibility[t.name] !== false;
@@ -564,8 +568,13 @@ export class InspectorWindow {
         this._saveTabVisibility();
         this._applyTabVisibility();
       });
-      row.appendChild(chk);
-      row.appendChild(document.createTextNode(' ' + t.name));
+      const track = el('span', 'gli-switch-track');
+      const thumb = el('span', 'gli-switch-thumb');
+      sw.appendChild(chk);
+      sw.appendChild(track);
+      sw.appendChild(thumb);
+      row.appendChild(sw);
+
       menu.appendChild(row);
     }
     const footer = el('div', 'gli-gear-footer');
