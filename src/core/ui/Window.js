@@ -7,6 +7,7 @@ import { DRAW_CALL_NAMES } from '../shared/Info.js';
 import { EventSource } from '../shared/EventSource.js';
 import { formatBytes } from '../shared/Utilities.js';
 import * as ConsoleBus from '../shared/ConsoleBus.js';
+import { serializeFrame, deserializeFrame } from '../host/FrameSerializer.js';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -551,6 +552,30 @@ export class InspectorWindow {
     fontRow.appendChild(fontGroup);
     menu.appendChild(fontRow);
 
+    // ── Export / Import section ───────────────────────────────────────
+    menu.appendChild(el('div', 'gli-menu-divider'));
+    const ioRow = el('div', 'gli-menu-item-row');
+    ioRow.appendChild(el('span', 'gli-menu-label', 'Frames'));
+    const ioGroup = el('div', 'gli-menu-seg');
+    const exportBtn = el('button', 'gli-menu-seg-btn', '\u2B73 Export');
+    exportBtn.title = 'Export current frame as JSON';
+    exportBtn.addEventListener('click', () => {
+      this._exportCurrentFrame();
+      menu.remove();
+      this._mainMenu = null;
+    });
+    const importBtn = el('button', 'gli-menu-seg-btn', '\u2B74 Import');
+    importBtn.title = 'Load a previously-exported frame';
+    importBtn.addEventListener('click', () => {
+      this._importFrame();
+      menu.remove();
+      this._mainMenu = null;
+    });
+    ioGroup.appendChild(exportBtn);
+    ioGroup.appendChild(importBtn);
+    ioRow.appendChild(ioGroup);
+    menu.appendChild(ioRow);
+
     // ── Tab visibility section ────────────────────────────────────────
     menu.appendChild(el('div', 'gli-menu-divider'));
     menu.appendChild(el('div', 'gli-gear-title', 'Show tabs'));
@@ -616,6 +641,60 @@ export class InspectorWindow {
       }
     };
     setTimeout(() => document.addEventListener('mousedown', onDoc), 0);
+  }
+
+  /** Serialize the current frame and trigger a file download. */
+  _exportCurrentFrame() {
+    if (!this.currentFrame) {
+      alert('No frame captured. Click Capture first.');
+      return;
+    }
+    try {
+      const json = serializeFrame(this.currentFrame);
+      const blob = new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gli-frame-${this.currentFrame.frameNumber}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      alert('Export failed: ' + e.message);
+      console.error(e);
+    }
+  }
+
+  /** Prompt for a JSON file and load it as an imported frame. */
+  _importFrame() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const json = JSON.parse(reader.result);
+          const frame = deserializeFrame(json);
+          this.frames.push(frame);
+          // Add option to frame selector
+          const opt = document.createElement('option');
+          opt.textContent = `📥 Frame ${frame.frameNumber} (imported, ${frame.calls.length} calls)`;
+          this._frameSelect.appendChild(opt);
+          this._frameSelect.selectedIndex = this.frames.length - 1;
+          this.selectFrame(frame);
+          this.show();
+        } catch (e) {
+          alert('Import failed: ' + e.message);
+          console.error(e);
+        }
+      };
+      reader.readAsText(file);
+    });
+    input.click();
   }
 
   /** Set the theme: 'dark' (default) or 'light'. */
