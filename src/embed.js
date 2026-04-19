@@ -1,4 +1,4 @@
-// Standalone <script> entry point for webgl-inspector-next.
+// Standalone <script> entry point for WebGL Developer Tool.
 // Include this script on any page to auto-hook WebGL contexts.
 //
 // Usage: <script src="gli.js"></script>
@@ -60,4 +60,4 @@ window.gli = {
   },
 };
 
-console.log('[gli] WebGL Inspector Next loaded — press F12 to capture, F11 to toggle UI.');
+console.log('[gli] WebGL Developer Tool loaded — press F12 to capture, F11 to toggle UI.');

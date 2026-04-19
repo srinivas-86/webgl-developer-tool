@@ -68,7 +68,7 @@ if (!window.__gli_injected) {
         host: { inspectContext, setFrameControl, HostUI },
       };
 
-      console.log('[gli-ext] WebGL Inspector Next ready — press F12 to capture, F11 to toggle UI.');
+      console.log('[gli-ext] WebGL Developer Tool ready — press F12 to capture, F11 to toggle UI.');
 
       // Notify content script
       window.postMessage({ type: 'gli-status', status: 'ready' }, '*');

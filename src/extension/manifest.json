@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "WebGL Inspector Next",
+  "name": "WebGL Developer Tool",
   "version": "0.1.0",
-  "description": "A WebGL 1 & 2 inspector/debugger. Capture frames, step through calls, inspect textures/buffers/shaders.",
+  "description": "WebGL Developer Tool — a WebGL 1 & 2 inspector/debugger. Capture frames, step through calls, inspect textures/buffers/shaders, edit shaders live.",
   "permissions": [
     "activeTab",
     "scripting"
   ],
   "action": {
-    "default_title": "Toggle WebGL Inspector",
+    "default_title": "Toggle WebGL Developer Tool",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

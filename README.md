@@ -1,12 +1,14 @@
-# webgl-inspector-next
+# WebGL Developer Tool
 
 A modern, in-browser WebGL 1 & 2 inspector, debugger, and profiler.
+
+> Package name: `webgl-developer-tool`
 
 ---
 
 ## About
 
-`webgl-inspector-next` is a **modernized fork** and **major feature expansion** of [benvanik/WebGL-Inspector](https://github.com/benvanik/WebGL-Inspector) (BSD-3-Clause © 2014 Ben Vanik). The original tool was a landmark piece of WebGL tooling that let developers capture a frame, step through every GL call, inspect GPU resources, and replay the frame on a mirror canvas — all from inside the browser, with no extension required.
+**WebGL Developer Tool** is a **modernized fork** and **major feature expansion** of [benvanik/WebGL-Inspector](https://github.com/benvanik/WebGL-Inspector) (BSD-3-Clause © 2014 Ben Vanik). The original tool was a landmark piece of WebGL tooling that let developers capture a frame, step through every GL call, inspect GPU resources, and replay the frame on a mirror canvas — all from inside the browser, with no extension required.
 
 This project preserves that core idea and extends it into a fuller, modern debugger:
 

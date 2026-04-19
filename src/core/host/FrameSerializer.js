@@ -152,7 +152,7 @@ export function serializeFrame(frame) {
 
 /** Rebuild a Frame-shaped object from a JSON payload. */
 export function deserializeFrame(json) {
-  if (!json || !json.__gli_export) throw new Error('Not a valid WebGL Inspector export');
+  if (!json || !json.__gli_export) throw new Error('Not a valid WebGL Developer Tool export');
   const data = json.frame;
 
   // 1. Rebuild resource stubs (read-only) keyed by type:id

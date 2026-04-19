@@ -1,7 +1,7 @@
 {
-  "name": "webgl-inspector-next",
+  "name": "webgl-developer-tool",
   "version": "0.1.0",
-  "description": "A modernized WebGL 1 & 2 inspector / debugger for the browser. Fork of benvanik/WebGL-Inspector.",
+  "description": "WebGL Developer Tool — a modern in-browser WebGL 1 & 2 inspector, debugger, and profiler. Fork of benvanik/WebGL-Inspector.",
   "type": "module",
   "private": true,
   "license": "MIT",

@@ -752,7 +752,7 @@ export class InspectorWindow {
     this._popup = w;
 
     // Build document
-    w.document.title = 'WebGL Inspector';
+    w.document.title = 'WebGL Developer Tool';
     const head = w.document.head;
     // Copy all stylesheets from the parent page so the inspector looks the same.
     for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
